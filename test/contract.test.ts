@@ -76,8 +76,6 @@ describe('repo hygiene', () => {
 describe('stubs', () => {
   it('unimplemented functions throw NOT_IMPLEMENTED (remove a line once the stream ships it)', () => {
     const stillStubbed: [string, () => unknown][] = [
-      ['simhash', () => api.simhash('x')],
-      ['buildLinkGraph', () => api.buildLinkGraph({} as never)],
       ['draftIssues', () => api.draftIssues([], { maxIssues: 1 })],
     ];
     for (const [name, call] of stillStubbed) {

@@ -21,6 +21,12 @@ export { allRules } from './audit/rules/index.js';
 export { runAudit } from './audit/audit.js';
 export { toSnapshot, diffSnapshots, saveSnapshot, loadLatestSnapshot } from './audit/baseline.js';
 export { renderReport, renderBaselineDiff } from './report/render.js';
+// Stream A additions for the CLI/MCP (gate exit codes, snapshot by id, PSI/CrUX findings, rule catalog).
+export { gateFailed, attachPerformance, sortFindings } from './audit/audit.js';
+export { baselineExitCode, loadSnapshot, snapshotId } from './audit/baseline.js';
+export { performanceFindings } from './audit/rules/perf.js';
+export { ruleCatalog } from './report/render.js';
+export { productToken, groupsFor } from './crawler/robots.js';
 
 // Stream B
 export { getGoogleAccessToken, GSC_READONLY_SCOPE } from './connectors/google-auth.js';
