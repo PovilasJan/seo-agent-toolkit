@@ -5,14 +5,21 @@
       "args": ["${CLAUDE_PLUGIN_ROOT}/dist/mcp/server.js"],
       "env": {
         "SEO_AGENT_DATA_DIR": "${CLAUDE_PROJECT_DIR}/.seo-agent",
+        "SEO_AGENT_CONFIG": "${CLAUDE_PROJECT_DIR}/seo-agent.config.json",
         "SEO_AGENT_MODEL_DIR": "${CLAUDE_PLUGIN_DATA}/models",
+        "SEO_AGENT_SITE": "${SEO_AGENT_SITE:-}",
+        "SEO_AGENT_USER_AGENT": "${SEO_AGENT_USER_AGENT:-}",
         "GOOGLE_APPLICATION_CREDENTIALS": "${GOOGLE_APPLICATION_CREDENTIALS:-}",
         "GSC_SITE_URL": "${GSC_SITE_URL:-}",
         "PSI_API_KEY": "${PSI_API_KEY:-}",
         "CRUX_API_KEY": "${CRUX_API_KEY:-}",
         "BING_WEBMASTER_API_KEY": "${BING_WEBMASTER_API_KEY:-}",
+        "BING_SITE_URL": "${BING_SITE_URL:-}",
         "INDEXNOW_KEY": "${INDEXNOW_KEY:-}",
-        "SEO_AGENT_USER_AGENT": "${SEO_AGENT_USER_AGENT:-}"
+        "INDEXNOW_KEY_LOCATION": "${INDEXNOW_KEY_LOCATION:-}",
+        "DATAFORSEO_LOGIN": "${DATAFORSEO_LOGIN:-}",
+        "DATAFORSEO_PASSWORD": "${DATAFORSEO_PASSWORD:-}",
+        "SEMRUSH_API_KEY": "${SEMRUSH_API_KEY:-}"
       }
     }
   }

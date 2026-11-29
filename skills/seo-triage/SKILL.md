@@ -7,17 +7,23 @@ disable-model-invocation: true
 
 # SEO triage
 
-Owner: Stream C.
+Target repository: $ARGUMENTS (ask for `owner/name` if empty).
 
 ## Steps
-1. Load the latest report (`seo_report` with `{ format: "json" }`), or run `seo_audit` first.
-2. Score each rule group: severity x pages affected x template reach (a template-level fix counts once).
+1. Use the latest audit: `seo_report` with `{ format: "md" }` for the summary, and `seo_findings` (filter by
+   `severity`, `ruleId`, `template`) for details. If there is no report, run the `seo-audit` steps first.
+2. Score each rule group: severity x pages affected x template reach. A fix in a shared template counts once.
    Put indexability, rendering and host problems first.
-3. Show the plan as a numbered list: issue title, finding ids, URLs/template, fix, effort guess (S/M/L, marked as a guess).
-4. Call `seo_issues_draft` to get issue drafts. Show titles and target repo. Ask: "Create these N issues in <repo>?"
-5. Only on a clear yes, call `seo_issues_create` with `{ repo, confirm: true }`. It skips findings already in an open issue.
-   Report the created issue URLs exactly as returned.
+3. Show the plan as a numbered list: issue title, finding ids, URLs or template, fix, and an effort guess (S/M/L,
+   marked as a guess).
+4. Call `seo_issues_draft` (optionally with `ruleIds` and `maxIssues`). It saves the drafts and returns each with a
+   `draftId`. Show the titles and the target repo, then ask: "Create these N issues in <repo>?"
+5. Only after a clear yes in this conversation, call `seo_issues_create` with `{ repo, confirm: true }`, plus
+   `draftIds` if the user picked a subset. It uses the gh CLI and skips drafts whose findings are already in an open
+   issue. Report the created issue URLs and the skipped titles exactly as returned.
 
 ## Rules
-- Never create issues without the explicit yes in this conversation.
-- Issues contain only public page data (URLs, HTML evidence); never credentials or Search Console exports unless the user asks.
+- Never send `confirm: true` without that explicit yes. A yes to a plan is not a yes to creating issues.
+- Issues contain public page data only (URLs, HTML evidence). Don't add Search Console exports or credentials unless
+  the user asks.
+- If gh is missing or not signed in, the tool returns an error with a hint; pass it on. Don't try to sign in.
