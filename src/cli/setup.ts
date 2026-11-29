@@ -57,10 +57,16 @@ export async function planSetup(opts: { embeddings?: boolean; playwright?: boole
 
 export type StepRunner = (step: SetupStep) => Promise<number>;
 
-/** Runs a fixed command. npm/npx are .cmd shims on Windows, which Node only starts through a shell; the args are constants. */
+/**
+ * Runs a fixed command. npm/npx are .cmd shims on Windows, which Node can't start directly, so they go through
+ * cmd.exe with every argument (not the command name) double-quoted (the args are constants from planSetup, never user input; quoting also
+ * keeps the `^` in version ranges literal).
+ */
 export const defaultStepRunner: StepRunner = (step) =>
   new Promise((resolve, reject) => {
-    const child = spawn(step.cmd, step.args, { cwd: step.cwd, stdio: ['ignore', 'inherit', 'inherit'], shell: process.platform === 'win32' });
+    const [cmd, args] =
+      process.platform === 'win32' ? ['cmd.exe', ['/d', '/s', '/c', `"${step.cmd} ${step.args.map((a) => `"${a}"`).join(' ')}"`]] : [step.cmd, step.args];
+    const child = spawn(cmd as string, args as string[], { cwd: step.cwd, stdio: ['ignore', 'inherit', 'inherit'], windowsVerbatimArguments: process.platform === 'win32' });
     child.on('error', (e) => reject(new SeoError('NETWORK', `${step.cmd} failed to start: ${e.message}`)));
     child.on('exit', (code) => resolve(code ?? 1));
   });

@@ -58,7 +58,9 @@ const sourceSha = git(root, 'rev-parse', 'HEAD');
 // 2. Build ---------------------------------------------------------------------
 if (!flag('--skip-build')) {
   out('> npm run build');
-  execFileSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
+  // npm is a .cmd shim on Windows; run it through cmd.exe explicitly (fixed arguments, no user input).
+  if (process.platform === 'win32') execFileSync('cmd.exe', ['/d', '/s', '/c', 'npm run build'], { cwd: root, stdio: 'inherit' });
+  else execFileSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit' });
 }
 for (const f of ['dist/cli/index.js', 'dist/mcp/server.js', 'dist/index.js']) {
   if (!existsSync(join(root, f))) die(`${f} is missing after the build`);
