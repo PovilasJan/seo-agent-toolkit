@@ -1,0 +1,20 @@
+{
+  "description": "LT/NL/EN boat-rental queries. Expected groups are for the FAKE trigram embedder (spelling overlap), not real semantics.",
+  "clusterThreshold": 0.5,
+  "queries": [
+    { "query": "valčių nuoma Nidoje", "lang": "lt", "source": "agent" },
+    { "query": "valčių nuoma Nida", "lang": "lt", "source": "gsc" },
+    { "query": "valčių nuoma nidoje kaina", "lang": "lt", "source": "user" },
+    { "query": "boot huren Amsterdam", "lang": "nl", "source": "agent" },
+    { "query": "boot huren in Amsterdam", "lang": "nl", "source": "gsc" },
+    { "query": "sloep huren amsterdam", "lang": "nl", "source": "user" },
+    { "query": "fishing charter lisbon", "lang": "en", "source": "agent" },
+    { "query": "fishing charters Lisbon", "lang": "en", "source": "user" },
+    { "query": "Valčių nuoma Nida", "lang": "lt", "source": "user" }
+  ],
+  "expectedGroups": [
+    ["valčių nuoma nida", "valčių nuoma nidoje", "valčių nuoma nidoje kaina"],
+    ["boot huren amsterdam", "boot huren in amsterdam", "sloep huren amsterdam"],
+    ["fishing charter lisbon", "fishing charters lisbon"]
+  ]
+}

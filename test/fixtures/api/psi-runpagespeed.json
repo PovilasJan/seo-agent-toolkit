@@ -1,0 +1,63 @@
+{
+  "id": "https://example.com/",
+  "analysisUTCTimestamp": "2026-11-30T09:00:00.000Z",
+  "loadingExperience": {
+    "id": "https://example.com/",
+    "metrics": {
+      "FIRST_CONTENTFUL_PAINT_MS": {
+        "percentile": 1800,
+        "distributions": [
+          {
+            "min": 0,
+            "max": 1800,
+            "proportion": 0.75
+          },
+          {
+            "min": 1800,
+            "max": 3000,
+            "proportion": 0.17
+          },
+          {
+            "min": 3000,
+            "proportion": 0.08
+          }
+        ],
+        "category": "AVERAGE"
+      }
+    },
+    "overall_category": "AVERAGE",
+    "initial_url": "https://example.com/"
+  },
+  "lighthouseResult": {
+    "categories": {
+      "performance": {
+        "id": "performance",
+        "score": 0.82
+      },
+      "seo": {
+        "id": "seo",
+        "score": 0.92
+      }
+    },
+    "audits": {
+      "largest-contentful-paint": {
+        "id": "largest-contentful-paint",
+        "score": 0.7,
+        "numericValue": 2650.5,
+        "numericUnit": "millisecond"
+      },
+      "cumulative-layout-shift": {
+        "id": "cumulative-layout-shift",
+        "score": 1,
+        "numericValue": 0.02,
+        "numericUnit": "unitless"
+      },
+      "total-blocking-time": {
+        "id": "total-blocking-time",
+        "score": 0.9,
+        "numericValue": 120,
+        "numericUnit": "millisecond"
+      }
+    }
+  }
+}

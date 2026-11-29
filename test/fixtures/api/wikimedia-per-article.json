@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "project": "en.wikipedia",
+      "article": "Unmanned_aerial_vehicle",
+      "granularity": "monthly",
+      "timestamp": "2026090100",
+      "access": "all-access",
+      "agent": "user",
+      "views": 30598
+    },
+    {
+      "project": "en.wikipedia",
+      "article": "Unmanned_aerial_vehicle",
+      "granularity": "monthly",
+      "timestamp": "2026100100",
+      "access": "all-access",
+      "agent": "user",
+      "views": 28281
+    }
+  ]
+}
