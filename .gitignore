@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-check/
+coverage/
+.env
+.env.*
+!.env.example
+.seo-agent/
+*.log
+credentials*.json
+service-account*.json

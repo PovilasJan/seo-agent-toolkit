@@ -1,0 +1,9 @@
+# Fixture robots.txt
+User-agent: *
+Disallow: /account
+Allow: /account/help
+
+User-agent: BadBot
+Disallow: /
+
+Sitemap: {{origin}}/sitemap.xml

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>{{origin}}/</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/search</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/help</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/listings/harbour-kayak</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/listings/lake-canoe</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/listings/river-raft</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/listings/river-raft-2</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/cities/riverton</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/cities/emptyville</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/orphan-guide</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/lt/</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/nl/</loc><lastmod>2026-11-01</lastmod></url>
+  <url><loc>{{origin}}/gone</loc><lastmod>2026-11-01</lastmod></url>
+</urlset>
