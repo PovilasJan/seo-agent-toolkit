@@ -6,7 +6,7 @@ import { SeoError } from '../core/errors.js';
 import { PoliteFetcher, redact } from '../core/http.js';
 import { matchesPattern } from '../core/url.js';
 import { runAudit } from '../audit/audit.js';
-import { diffSnapshots, loadLatestSnapshot, saveSnapshot, toSnapshot } from '../audit/baseline.js';
+import { diffSnapshots, loadLatestSnapshot, loadSnapshot, saveSnapshot, toSnapshot } from '../audit/baseline.js';
 import { buildLinkGraph } from '../audit/graph.js';
 import { crawlSite } from '../crawler/crawl.js';
 import { extractPage } from '../crawler/extract.js';
@@ -58,7 +58,8 @@ import type {
   TemplateDef,
   UrlInspection,
 } from '../types.js';
-import { listIds, loadCrawl, loadJsonArtifact, loadReport, loadSnapshotById, saveCrawl, saveJsonArtifact, saveReport } from './store.js';
+import { listIds, loadCrawl, loadJsonArtifact, loadReport, saveCrawl, saveJsonArtifact, saveReport } from './store.js';
+import { aiCrawlerList } from './ai-crawlers.js';
 
 /** Overrides accepted from CLI flags / MCP args; merged over the config file and env (core/config precedence). */
 export interface ConfigOverrides {
@@ -259,15 +260,31 @@ export async function doRobots(
   site: string,
   testUrls: string[] = [],
   userAgent?: string,
-): Promise<{ status: number; sitemaps: string[]; groups: number; invalidLines: number; results: { url: string; allowed: boolean }[] }> {
-  const robots = await fetchRobots(fetcherFor(config), origin(site));
+  ai?: { enabled: boolean; tokens?: string[] },
+): Promise<{
+  status: number;
+  sitemaps: string[];
+  groups: number;
+  invalidLines: number;
+  results: { url: string; allowed: boolean }[];
+  aiCrawlers?: { token: string; vendor: string; purpose: string; docs: string; allowed: { url: string; allowed: boolean }[] }[];
+}> {
+  const o = origin(site);
+  const robots = await fetchRobots(fetcherFor(config), o);
   const ua = userAgent ?? config.userAgent;
-  return {
+  const out = {
     status: robots.status,
     sitemaps: robots.sitemaps,
     groups: robots.groups.length,
     invalidLines: robots.invalidLines.length,
     results: testUrls.map((url) => ({ url, allowed: isAllowed(robots, url, ua) })),
+  };
+  if (!ai?.enabled) return out;
+  // AI crawlers are tested against the given URLs, or the home page when none are given.
+  const urls = testUrls.length > 0 ? testUrls : [`${o}/`];
+  return {
+    ...out,
+    aiCrawlers: aiCrawlerList(ai.tokens).map((c) => ({ ...c, allowed: urls.map((url) => ({ url, allowed: isAllowed(robots, url, c.token) })) })),
   };
 }
 
@@ -380,7 +397,7 @@ export async function doBaselineSave(dataDir: string, crawlId?: string): Promise
 
 /** Diffs the latest (or crawlId) audit against the latest saved snapshot (or `against`). */
 export async function doBaselineDiff(dataDir: string, opts: { crawlId?: string; against?: string } = {}): Promise<BaselineDiff> {
-  const baseline = opts.against ? await loadSnapshotById(dataDir, opts.against) : await loadLatestSnapshot(dataDir);
+  const baseline = opts.against ? await loadSnapshot(dataDir, opts.against) : await loadLatestSnapshot(dataDir);
   if (!baseline) {
     throw new SeoError('INVALID_INPUT', `No baseline snapshot in ${dataDir}`, { hint: 'Run `seo-agent baseline save` after a good audit first.' });
   }

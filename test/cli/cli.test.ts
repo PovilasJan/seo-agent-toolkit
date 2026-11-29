@@ -26,7 +26,7 @@ import { SITE, fakeCrawl, fakeDiff, fakeFinding, fakeReport, fakeSnapshot } from
 
 vi.mock('../../src/crawler/crawl.js', () => ({ crawlSite: vi.fn() }));
 vi.mock('../../src/audit/audit.js', () => ({ runAudit: vi.fn() }));
-vi.mock('../../src/audit/baseline.js', () => ({ toSnapshot: vi.fn(), diffSnapshots: vi.fn(), saveSnapshot: vi.fn(), loadLatestSnapshot: vi.fn() }));
+vi.mock('../../src/audit/baseline.js', () => ({ toSnapshot: vi.fn(), diffSnapshots: vi.fn(), saveSnapshot: vi.fn(), loadLatestSnapshot: vi.fn(), loadSnapshot: vi.fn() }));
 vi.mock('../../src/audit/graph.js', () => ({ buildLinkGraph: vi.fn() }));
 vi.mock('../../src/report/render.js', () => ({ renderReport: vi.fn(), renderBaselineDiff: vi.fn() }));
 vi.mock('../../src/crawler/robots.js', () => ({ fetchRobots: vi.fn(), isAllowed: vi.fn(), parseRobots: vi.fn() }));
@@ -275,6 +275,22 @@ describe('data sources', () => {
     expect(await run(['robots', `${SITE}private`, '--site', SITE, '--ua', 'GPTBot'])).toBe(EXIT.OK);
     expect(stdoutJson()).toMatchObject({ status: 200, groups: 1, results: [{ url: `${SITE}private`, allowed: false }] });
     expect(vi.mocked(isAllowed).mock.calls[0]?.[2]).toBe('GPTBot');
+  });
+
+  it('robots --ai tests the default AI crawler tokens against the home page', async () => {
+    vi.mocked(fetchRobots).mockResolvedValue({ url: `${SITE}robots.txt`, status: 200, groups: [], sitemaps: [], invalidLines: [] });
+    vi.mocked(isAllowed).mockImplementation((_r, _u, ua) => ua !== 'GPTBot');
+    expect(await run(['robots', '--site', SITE, '--ai'])).toBe(EXIT.OK);
+    const r = stdoutJson<{ aiCrawlers: { token: string; docs: string; allowed: { url: string; allowed: boolean }[] }[] }>();
+    expect(r.aiCrawlers.map((a) => a.token)).toContain('ClaudeBot');
+    expect(r.aiCrawlers.every((a) => a.docs.startsWith('https://'))).toBe(true);
+    expect(r.aiCrawlers.find((a) => a.token === 'GPTBot')?.allowed).toEqual([{ url: 'https://acme-boats.example/', allowed: false }]);
+    out = [];
+    expect(await run(['robots', '--site', SITE, '--ai-crawlers', 'MyBot,CCBot'])).toBe(EXIT.OK);
+    expect(stdoutJson<{ aiCrawlers: { token: string; vendor: string }[] }>().aiCrawlers.map((a) => [a.token, a.vendor])).toEqual([
+      ['MyBot', 'custom'],
+      ['CCBot', 'Common Crawl'],
+    ]);
   });
 
   it('indexnow is a dry-run unless --submit; reads URLs from stdin with -', async () => {

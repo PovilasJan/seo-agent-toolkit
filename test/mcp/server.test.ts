@@ -9,7 +9,7 @@ import { createServer, MAX_INLINE_FINDINGS } from '../../src/mcp/server.js';
 import { SeoError } from '../../src/core/errors.js';
 import { crawlSite } from '../../src/crawler/crawl.js';
 import { runAudit } from '../../src/audit/audit.js';
-import { diffSnapshots, loadLatestSnapshot, saveSnapshot, toSnapshot } from '../../src/audit/baseline.js';
+import { diffSnapshots, loadLatestSnapshot, loadSnapshot, saveSnapshot, toSnapshot } from '../../src/audit/baseline.js';
 import { buildLinkGraph } from '../../src/audit/graph.js';
 import { renderReport } from '../../src/report/render.js';
 import { fetchRobots, isAllowed } from '../../src/crawler/robots.js';
@@ -35,7 +35,7 @@ import { SITE, fakeCrawl, fakeDiff, fakePage, fakeReport, fakeSnapshot } from '.
 
 vi.mock('../../src/crawler/crawl.js', () => ({ crawlSite: vi.fn() }));
 vi.mock('../../src/audit/audit.js', () => ({ runAudit: vi.fn() }));
-vi.mock('../../src/audit/baseline.js', () => ({ toSnapshot: vi.fn(), diffSnapshots: vi.fn(), saveSnapshot: vi.fn(), loadLatestSnapshot: vi.fn() }));
+vi.mock('../../src/audit/baseline.js', () => ({ toSnapshot: vi.fn(), diffSnapshots: vi.fn(), saveSnapshot: vi.fn(), loadLatestSnapshot: vi.fn(), loadSnapshot: vi.fn() }));
 vi.mock('../../src/audit/graph.js', () => ({ buildLinkGraph: vi.fn() }));
 vi.mock('../../src/report/render.js', () => ({ renderReport: vi.fn(), renderBaselineDiff: vi.fn() }));
 vi.mock('../../src/crawler/robots.js', () => ({ fetchRobots: vi.fn(), isAllowed: vi.fn(), parseRobots: vi.fn() }));
@@ -280,6 +280,23 @@ describe('tools', () => {
     expect(okResult(await call('seo_baseline', { mode: 'save' }))).toEqual({ mode: 'save', snapshotPath: join(dir, 'snapshots', 's.json') });
     const diff = okResult(await call('seo_baseline', { mode: 'diff' }));
     expect(diff).toMatchObject({ mode: 'diff', diff: { failed: true, regressions: [{ kind: 'lost-title' }] } });
+  });
+
+  it('seo_baseline diff against a snapshot id uses loadSnapshot', async () => {
+    vi.mocked(loadSnapshot).mockResolvedValue(fakeSnapshot());
+    vi.mocked(diffSnapshots).mockReturnValue(fakeDiff(false));
+    const { call } = await connect();
+    await call('seo_audit', { site: SITE });
+    expect(okResult(await call('seo_baseline', { mode: 'diff', against: '20261129T100000Z' }))).toMatchObject({ diff: { failed: false } });
+    expect(vi.mocked(loadSnapshot).mock.calls[0]).toEqual([dir, '20261129T100000Z']);
+    expect(loadLatestSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('seo_robots aiCrawlers tests the AI crawler tokens', async () => {
+    vi.mocked(fetchRobots).mockResolvedValue({ url: `${SITE}robots.txt`, status: 200, groups: [], sitemaps: [], invalidLines: [] });
+    vi.mocked(isAllowed).mockReturnValue(true);
+    const out = okResult(await (await connect()).call('seo_robots', { site: SITE, aiCrawlerTokens: ['ClaudeBot'] }));
+    expect(out.aiCrawlers).toEqual([expect.objectContaining({ token: 'ClaudeBot', vendor: 'Anthropic', allowed: [{ url: 'https://acme-boats.example/', allowed: true }] })]);
   });
 
   it('seo_report returns a preview of the Markdown report', async () => {

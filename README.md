@@ -10,8 +10,7 @@ keys. The toolkit never scrapes Google.
 It is built for sites whose value is in product, listing and location pages backed by real inventory, rather than in a
 blog: template-aware audits, entity/location page coverage, internal linking, and structured data per page type.
 
-> Status: 0.1.0. The CLI, MCP server and plugin are complete; the crawler/audit rules and the data connectors land in
-> parallel. A command whose library part is not merged yet exits with code 4 (`NOT_IMPLEMENTED`).
+> Status: 0.1.0, first release. Tested offline against a local fixture site and mocked APIs; see the limits below.
 
 ## Contents
 - [What it checks](#what-it-checks)
@@ -109,7 +108,7 @@ output is piped, so agents get JSON. Progress goes to stderr.
 | `audit` | Crawl (or `--crawl <id>`), run every rule, write `reports/<id>.json` and `.md` (`--fail-on error\|warning`, `--template name=/path/*`) |
 | `page <url>` | On-page check of one URL (`--performance` adds PageSpeed, `--strategy`, `--render`) |
 | `render-diff <url...>` | Raw HTML vs rendered DOM (needs playwright) |
-| `robots [url...]` | Fetch robots.txt and test URLs (`--ua <token>`, for example an AI crawler) |
+| `robots [url...]` | Fetch robots.txt and test URLs (`--ua <token>`; `--ai` tests the AI crawler list below, `--ai-crawlers a,b` your own tokens) |
 | `sitemap [url]` | Fetch and validate sitemaps |
 | `links` | Orphans, deep pages, least-linked pages of the last crawl (`--template`, `--limit`) |
 | `findings` | Filter and page through the last report (`--rule`, `--severity`, `--category`, `--template`, `--url`, `--limit`, `--offset`) |
@@ -208,6 +207,27 @@ Set `GSC_SITE_URL` to the property: `https://example.com/` (URL-prefix property)
 property). Reading uses the read-only scope `webmasters.readonly`. Submitting a sitemap
 (`gsc sitemaps submit <url> --submit`, or the `seo_gsc_sitemap_submit` tool with `submit: true`) needs the read/write
 scope `webmasters`; with an OAuth client, run `seo-agent gsc login --write` first.
+
+### AI crawlers
+`seo-agent robots --ai` (MCP: `seo_robots` with `aiCrawlers: true`) checks which of these robots.txt tokens your
+robots.txt allows. Pass `--ai-crawlers` / `aiCrawlerTokens` to test your own list instead. Each token comes from its
+vendor's page (read 2026-11-30); vendors change these, so check the page before you rely on one.
+
+| Token | Vendor | What it is for | Source |
+|---|---|---|---|
+| `GPTBot` | OpenAI | Content that may be used to train generative AI models | [OpenAI bots](https://developers.openai.com/api/docs/bots) |
+| `OAI-SearchBot` | OpenAI | Surfacing sites in ChatGPT search | same |
+| `ChatGPT-User` | OpenAI | Fetches on user actions; OpenAI says robots.txt may not apply | same |
+| `ClaudeBot` | Anthropic | Content that may help train generative AI models | [Anthropic crawler article](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler) |
+| `Claude-SearchBot` | Anthropic | Search result quality | same |
+| `Claude-User` | Anthropic | Fetches when a user asks Claude a question | same |
+| `Google-Extended` | Google | Product token for Gemini training and grounding use; no separate crawler, no effect on Search | [Google common crawlers](https://developers.google.com/search/docs/crawling-indexing/google-common-crawlers) |
+| `PerplexityBot` | Perplexity | Surfacing and linking sites in Perplexity search | [Perplexity bots](https://docs.perplexity.ai/guides/bots) |
+| `Perplexity-User` | Perplexity | Fetches to answer a user question | same |
+| `Applebot-Extended` | Apple | Use of Applebot data for training Apple models; does not crawl | [Applebot](https://support.apple.com/en-us/119829) |
+| `CCBot` | Common Crawl | Open web dataset | [CCBot](https://commoncrawl.org/ccbot) |
+
+Blocking a training token doesn't remove you from that vendor's search features, and the reverse; decide per token.
 
 ## Data sources
 

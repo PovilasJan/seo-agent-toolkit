@@ -76,8 +76,7 @@ describe('repo hygiene', () => {
 describe('stubs', () => {
   it('unimplemented functions throw NOT_IMPLEMENTED (remove a line once the stream ships it)', () => {
     const stillStubbed: [string, () => unknown][] = [
-      ['simhash', () => api.simhash('x')],
-      ['buildLinkGraph', () => api.buildLinkGraph({} as never)],
+      // every stream has shipped; add a line here for any new stub
     ];
     for (const [name, call] of stillStubbed) {
       expect(call, name).toThrow(expect.objectContaining({ code: 'NOT_IMPLEMENTED' }));

@@ -4,7 +4,7 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SeoError } from '../core/errors.js';
-import type { AuditReport, CrawlResult, Snapshot } from '../types.js';
+import type { AuditReport, CrawlResult } from '../types.js';
 
 export type ArtifactKind = 'crawls' | 'reports' | 'snapshots' | 'issues' | 'keywords';
 
@@ -111,11 +111,6 @@ export async function loadReport(dataDir: string, id?: string): Promise<{ id: st
   const reportId = await resolveId(dataDir, 'reports', id, 'Run `seo-agent audit` (or the seo_audit tool) first.');
   const path = artifactPath(dataDir, 'reports', `${reportId}.json`);
   return { id: reportId, path, report: await readJson<AuditReport>(path, 'report') };
-}
-
-export async function loadSnapshotById(dataDir: string, id: string): Promise<Snapshot> {
-  assertId(id);
-  return readJson<Snapshot>(artifactPath(dataDir, 'snapshots', `${id}.json`), 'snapshot');
 }
 
 export async function saveJsonArtifact(dataDir: string, kind: ArtifactKind, prefix: string, value: unknown): Promise<{ id: string; path: string }> {

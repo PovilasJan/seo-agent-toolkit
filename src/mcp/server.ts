@@ -230,21 +230,35 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     'seo_robots',
     {
       title: 'robots.txt check',
-      description: 'Fetch robots.txt (RFC 9309) and test URLs against it for a user agent (default: the crawler UA). Useful for AI crawler user agents too.',
-      inputSchema: z.object({ site: s.url, testUrls: z.array(s.url).max(100).optional(), userAgent: z.string().optional() }),
+      description:
+        'Fetch robots.txt (RFC 9309) and test URLs against it for a user agent (default: the crawler UA). ' +
+        'aiCrawlers: true also tests the documented AI crawler tokens (GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-SearchBot, ' +
+        'Claude-User, Google-Extended, PerplexityBot, Perplexity-User, Applebot-Extended, CCBot) against testUrls or the home page; ' +
+        'aiCrawlerTokens replaces that list.',
+      inputSchema: z.object({
+        site: s.url,
+        testUrls: z.array(s.url).max(100).optional(),
+        userAgent: z.string().optional(),
+        aiCrawlers: z.boolean().optional(),
+        aiCrawlerTokens: z.array(z.string().min(1)).max(50).optional(),
+      }),
       outputSchema: z.object({
         status: z.number(),
         sitemaps: z.array(z.string()),
         groups: z.number(),
         invalidLines: z.number(),
         results: z.array(z.object({ url: z.string(), allowed: z.boolean() })),
+        aiCrawlers: z
+          .array(z.object({ token: z.string(), vendor: z.string(), purpose: z.string(), docs: z.string(), allowed: z.array(z.object({ url: z.string(), allowed: z.boolean() })) }))
+          .optional(),
       }),
       annotations: READ_NET,
     },
     async (a) =>
       guard(async () => {
         const c = await config({ site: a.site });
-        return ops.doRobots(c, a.site, a.testUrls ?? [], a.userAgent);
+        const tokens = a.aiCrawlerTokens;
+        return ops.doRobots(c, a.site, a.testUrls ?? [], a.userAgent, { enabled: Boolean(a.aiCrawlers || tokens), tokens });
       }),
   );
 

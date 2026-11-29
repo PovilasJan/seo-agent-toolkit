@@ -201,10 +201,17 @@ export function buildProgram(io: CliIO = defaultIO()): { program: Command; state
   withGlobals(program.command('robots').description('Fetch robots.txt and test URLs against it'))
     .argument('[urls...]', 'URLs to test')
     .option('--ua <token>', 'user-agent to test as (default: the crawler UA)')
+    .option('--ai', 'also test the default AI crawler tokens (GPTBot, ClaudeBot, Google-Extended, …; see README)')
+    .option('--ai-crawlers <tokens>', 'comma-separated AI crawler tokens to test instead of the default list')
     .action(async (urls: string[], opts, cmd: Command) => {
       const o = g(cmd);
       const c = await config({ ...o, site: o.site ?? urls[0] });
-      await show(o, await ops.doRobots(c, c.site, urls, opts.ua), 'robots.txt');
+      const tokens = opts.aiCrawlers ? String(opts.aiCrawlers).split(',').map((t) => t.trim()).filter(Boolean) : undefined;
+      const r = await ops.doRobots(c, c.site, urls, opts.ua, { enabled: Boolean(opts.ai || tokens), tokens });
+      const human = r.aiCrawlers
+        ? { ...r, aiCrawlers: r.aiCrawlers.map((a) => ({ token: a.token, vendor: a.vendor, allowed: a.allowed.every((x) => x.allowed) ? 'yes' : a.allowed.some((x) => x.allowed) ? 'partly' : 'no' })) }
+        : r;
+      await show(o, fmt(o) === 'json' ? r : human, 'robots.txt');
     });
 
   // sitemap -------------------------------------------------------------------
