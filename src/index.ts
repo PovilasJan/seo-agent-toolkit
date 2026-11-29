@@ -45,5 +45,19 @@ export { KEYWORD_DISCLAIMER } from './keywords/disclaimer.js';
 export { dataForSeoAdapter } from './keywords/adapters/dataforseo.js';
 export { semrushAdapter } from './keywords/adapters/semrush.js';
 
+// Stream B additions beyond the scaffold stubs (notes/22-stream-b.md)
+export { GSC_WRITE_SCOPE, authorizeInstalledApp, googleAuthFromConfig } from './connectors/google-auth.js';
+export { submitSitemap, gscDateRange } from './connectors/gsc.js';
+export type { SitemapSubmitResult } from './connectors/gsc.js';
+export { queryCruxHistory } from './connectors/crux.js';
+export type { CruxHistory } from './connectors/crux.js';
+export { validateIndexNowRequest, checkKeyFile } from './connectors/indexnow.js';
+export { wikiPageviewsMany } from './connectors/wikimedia.js';
+export { buildKeywordMap } from './keywords/keyword-map.js';
+export { DOORWAY_REMINDER } from './keywords/disclaimer.js';
+export { DATAFORSEO_COST_NOTE } from './keywords/adapters/dataforseo.js';
+export { SEMRUSH_COST_NOTE } from './keywords/adapters/semrush.js';
+
 // Stream C
-export { draftIssues, createIssues } from './issues/github.js';
+export { draftIssues, createIssues, draftId } from './issues/github.js';
+export { createServer as createMcpServer } from './mcp/server.js';
