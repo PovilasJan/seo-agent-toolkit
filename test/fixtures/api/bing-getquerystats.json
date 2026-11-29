@@ -1,0 +1,13 @@
+{
+  "d": [
+    {
+      "__type": "QueryStats:#Microsoft.Bing.Webmaster.Api",
+      "AvgClickPosition": 18,
+      "AvgImpressionPosition": 17,
+      "Clicks": 15,
+      "Date": "/Date(1316156400000-0700)/",
+      "Impressions": 100,
+      "Query": "query"
+    }
+  ]
+}

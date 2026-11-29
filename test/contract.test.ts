@@ -78,7 +78,6 @@ describe('stubs', () => {
     const stillStubbed: [string, () => unknown][] = [
       ['simhash', () => api.simhash('x')],
       ['buildLinkGraph', () => api.buildLinkGraph({} as never)],
-      ['attachDemand', () => api.attachDemand([], {})],
       ['draftIssues', () => api.draftIssues([], { maxIssues: 1 })],
     ];
     for (const [name, call] of stillStubbed) {

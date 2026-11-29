@@ -1,0 +1,68 @@
+{
+  "record": {
+    "key": {
+      "origin": "https://example.com"
+    },
+    "metrics": {
+      "largest_contentful_paint": {
+        "histogramTimeseries": [
+          {
+            "start": 0,
+            "end": 2500,
+            "densities": [
+              0.8,
+              "NaN"
+            ]
+          },
+          {
+            "start": 2500,
+            "end": 4000,
+            "densities": [
+              0.13,
+              "NaN"
+            ]
+          },
+          {
+            "start": 4000,
+            "densities": [
+              0.07,
+              "NaN"
+            ]
+          }
+        ],
+        "percentilesTimeseries": {
+          "p75s": [
+            2100,
+            null
+          ]
+        }
+      }
+    },
+    "collectionPeriods": [
+      {
+        "firstDate": {
+          "year": 2026,
+          "month": 10,
+          "day": 23
+        },
+        "lastDate": {
+          "year": 2026,
+          "month": 11,
+          "day": 19
+        }
+      },
+      {
+        "firstDate": {
+          "year": 2026,
+          "month": 10,
+          "day": 30
+        },
+        "lastDate": {
+          "year": 2026,
+          "month": 11,
+          "day": 26
+        }
+      }
+    ]
+  }
+}

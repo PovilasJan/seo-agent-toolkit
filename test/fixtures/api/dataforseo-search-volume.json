@@ -1,0 +1,67 @@
+{
+  "version": "0.1.20261130",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "0.9 sec.",
+  "cost": 0.05,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "11301000-1111-0000-0000-000000000000",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.8 sec.",
+      "cost": 0.05,
+      "result_count": 2,
+      "path": [
+        "v3",
+        "keywords_data",
+        "google_ads",
+        "search_volume",
+        "live"
+      ],
+      "data": {
+        "api": "keywords_data",
+        "function": "search_volume",
+        "se": "google_ads"
+      },
+      "result": [
+        {
+          "keyword": "boat rental",
+          "spell": null,
+          "location_code": 2440,
+          "language_code": "en",
+          "search_partners": false,
+          "competition": "LOW",
+          "competition_index": 12,
+          "search_volume": 590,
+          "low_top_of_page_bid": 0.2,
+          "high_top_of_page_bid": 1.1,
+          "cpc": 0.6,
+          "monthly_searches": [
+            {
+              "year": 2026,
+              "month": 10,
+              "search_volume": 480
+            }
+          ]
+        },
+        {
+          "keyword": "valčių nuoma",
+          "spell": null,
+          "location_code": 2440,
+          "language_code": "en",
+          "search_partners": false,
+          "competition": null,
+          "competition_index": null,
+          "search_volume": null,
+          "low_top_of_page_bid": null,
+          "high_top_of_page_bid": null,
+          "cpc": null,
+          "monthly_searches": null
+        }
+      ]
+    }
+  ]
+}
