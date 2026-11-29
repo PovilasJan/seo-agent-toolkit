@@ -29,7 +29,7 @@ const typeOf = (s) => {
   if (s.type === 'array') return `${typeOf(s.items)}[]`;
   if (s.type === 'object') return 'object';
   if (s.type === 'integer' || s.type === 'number') {
-    const range = [s.minimum !== undefined ? `≥${s.minimum}` : '', s.maximum !== undefined ? `≤${s.maximum}` : ''].filter(Boolean).join(', ');
+    const range = [s.minimum !== undefined ? `≥${s.minimum}` : '', s.maximum !== undefined && s.maximum < 1e15 ? `≤${s.maximum}` : ''].filter(Boolean).join(', ');
     return range ? `${s.type} (${range})` : s.type;
   }
   if (s.type === 'string' && s.format) return `string (${s.format})`;

@@ -133,6 +133,11 @@ export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD');
 export const urlInspection = z.looseObject({ url: z.string(), verdict: z.string() });
 
 export const cruxRecord = z.looseObject({ key: z.looseObject({}), metrics: z.record(z.string(), z.unknown()) });
+export const cruxHistory = z.looseObject({
+  key: z.looseObject({}),
+  periods: z.array(z.looseObject({ firstDate: z.string(), lastDate: z.string() })),
+  p75: z.record(z.string(), z.array(z.union([z.number(), z.string(), z.null()]))),
+});
 export const performanceSummary = z.looseObject({ url: z.string(), strategy: z.enum(['mobile', 'desktop']), lab: z.looseObject({}), fetchedAt: z.string() });
 
 export const bingQueryStat = z.looseObject({

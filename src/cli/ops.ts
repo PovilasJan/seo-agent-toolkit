@@ -14,20 +14,18 @@ import { createRenderer, diffRendered } from '../crawler/render.js';
 import { fetchRobots, isAllowed } from '../crawler/robots.js';
 import { fetchSitemaps } from '../crawler/sitemap.js';
 import { renderReport } from '../report/render.js';
-import { GSC_READONLY_SCOPE, getGoogleAccessToken } from '../connectors/google-auth.js';
-import { inspectUrl, listSitemaps, querySearchAnalytics, searchConsoleSummary, type GoogleAuth } from '../connectors/gsc.js';
+import { GSC_READONLY_SCOPE, GSC_WRITE_SCOPE, authorizeInstalledApp, getGoogleAccessToken } from '../connectors/google-auth.js';
+import { inspectUrl, listSitemaps, querySearchAnalytics, searchConsoleSummary, submitSitemap, type GoogleAuth, type SitemapSubmitResult } from '../connectors/gsc.js';
 import { runPageSpeed } from '../connectors/psi.js';
-import { queryCrux } from '../connectors/crux.js';
+import { queryCrux, queryCruxHistory, type CruxHistory } from '../connectors/crux.js';
 import { getBingQueryStats } from '../connectors/bing.js';
 import { submitIndexNow } from '../connectors/indexnow.js';
 import { wikiPageviews } from '../connectors/wikimedia.js';
 import { createEmbedder } from '../keywords/embedder.js';
-import { clusterQueries } from '../keywords/cluster.js';
-import { mapClustersToPages } from '../keywords/map.js';
-import { attachDemand } from '../keywords/demand.js';
+import { buildKeywordMap } from '../keywords/keyword-map.js';
 import { KEYWORD_DISCLAIMER } from '../keywords/disclaimer.js';
-import { dataForSeoAdapter } from '../keywords/adapters/dataforseo.js';
-import { semrushAdapter } from '../keywords/adapters/semrush.js';
+import { DATAFORSEO_COST_NOTE, dataForSeoAdapter } from '../keywords/adapters/dataforseo.js';
+import { SEMRUSH_COST_NOTE, semrushAdapter } from '../keywords/adapters/semrush.js';
 import { createIssues, draftId, draftIssues } from '../issues/github.js';
 import type {
   AuditReport,
@@ -395,14 +393,14 @@ export async function doBaselineDiff(dataDir: string, opts: { crawlId?: string; 
 // Search Console
 // ---------------------------------------------------------------------------
 
-export function gscAuth(config: SeoConfig): { siteUrl: string; auth: GoogleAuth } {
+export function gscAuth(config: SeoConfig, scopes: string[] = [GSC_READONLY_SCOPE]): { siteUrl: string; auth: GoogleAuth } {
   if (!config.google.credentialsFile || !config.google.gscSiteUrl) {
     throw new SeoError('CONFIG_MISSING', 'Search Console is not configured', {
       hint: 'Set GOOGLE_APPLICATION_CREDENTIALS (path to a service-account or OAuth client JSON) and GSC_SITE_URL. See README "Search Console".',
     });
   }
   let token: Promise<string> | undefined;
-  return { siteUrl: config.google.gscSiteUrl, auth: { token: () => (token ??= getGoogleAccessToken(config, [GSC_READONLY_SCOPE])) } };
+  return { siteUrl: config.google.gscSiteUrl, auth: { token: () => (token ??= getGoogleAccessToken(config, scopes)) } };
 }
 
 function isoDate(ms: number): string {
@@ -445,6 +443,22 @@ export async function doGscInspect(config: SeoConfig, url: string): Promise<UrlI
   return inspectUrl(siteUrl, url, auth);
 }
 
+/** One-time browser consent for an OAuth client JSON (service accounts need none). --write adds the scope sitemap submission needs. */
+export async function doGscLogin(config: SeoConfig, opts: { write?: boolean; onUrl: (url: string) => void }): Promise<{ tokenFile: string; scopes: string[] }> {
+  if (!config.google.credentialsFile) {
+    throw new SeoError('CONFIG_MISSING', 'GOOGLE_APPLICATION_CREDENTIALS is not set', { hint: 'Point it at your OAuth client JSON (Desktop app) first.' });
+  }
+  const scopes = opts.write ? [GSC_WRITE_SCOPE] : [GSC_READONLY_SCOPE];
+  const { tokenFile } = await authorizeInstalledApp(config, scopes, { onUrl: opts.onUrl });
+  return { tokenFile, scopes };
+}
+
+/** Submits a sitemap to Search Console. Dry-run unless submit is true; needs the read/write scope. */
+export async function doGscSitemapSubmit(config: SeoConfig, sitemapUrl: string, submit: boolean): Promise<SitemapSubmitResult> {
+  const { siteUrl, auth } = gscAuth(config, [GSC_WRITE_SCOPE]);
+  return submitSitemap(siteUrl, sitemapUrl, auth, { submit });
+}
+
 export async function doGscSitemaps(config: SeoConfig): Promise<{ sitemaps: GscSitemapStatus[] }> {
   const { siteUrl, auth } = gscAuth(config);
   return { sitemaps: await listSitemaps(siteUrl, auth) };
@@ -470,7 +484,20 @@ export async function doCrux(
   }
   if (!target.origin && !target.url) throw new SeoError('INVALID_INPUT', 'Pass an origin or a url');
   const record = await queryCrux(target, config.google.cruxApiKey);
-  return record ? { record } : { record: null, note: 'CrUX has no data for this target (not enough real-user traffic).' };
+  return record ? { record } : { record: null, note: NO_CRUX };
+}
+
+const NO_CRUX = 'CrUX has no data for this target (not enough real-user traffic).';
+
+/** CrUX History API: p75 per collection period (up to 40 periods), oldest first. */
+export async function doCruxHistory(
+  config: SeoConfig,
+  target: { origin?: string; url?: string; formFactor?: CruxFormFactor; collectionPeriodCount?: number },
+): Promise<{ history: CruxHistory | null; note?: string }> {
+  if (!config.google.cruxApiKey) throw new SeoError('CONFIG_MISSING', 'CrUX needs an API key', { hint: 'Set CRUX_API_KEY (see .env.example).' });
+  if (!target.origin && !target.url) throw new SeoError('INVALID_INPUT', 'Pass an origin or a url');
+  const history = await queryCruxHistory(target, config.google.cruxApiKey);
+  return history ? { history } : { history: null, note: NO_CRUX };
 }
 
 export async function doBingQueries(config: SeoConfig): Promise<{ rows: BingQueryStat[] }> {
@@ -532,10 +559,14 @@ export async function doKeywordMap(
   const clusterThreshold = opts.clusterThreshold ?? cfg.keywords.clusterThreshold;
   const pageMatchThreshold = opts.pageMatchThreshold ?? cfg.keywords.pageMatchThreshold;
   const embedder = await createEmbedder(cfg);
-  let clusters = await clusterQueries(candidates, embedder, clusterThreshold);
-  clusters = attachDemand(clusters, opts.gscRows ? { gscQueryRows: opts.gscRows } : {});
-  const matches = await mapClustersToPages(clusters, pages.filter((p) => p.indexable), embedder, pageMatchThreshold);
-  const result: KeywordMapResult = { model: embedder.id, clusterThreshold, pageMatchThreshold, clusters, matches, disclaimer: KEYWORD_DISCLAIMER };
+  const result = await buildKeywordMap({
+    queries: candidates,
+    pages: pages.filter((p) => p.indexable),
+    embedder,
+    clusterThreshold,
+    pageMatchThreshold,
+    ...(opts.gscRows ? { gscQueryRows: opts.gscRows } : {}),
+  });
   const { path } = await saveJsonArtifact(cfg.dataDir, 'keywords', 'map-', result);
   return { ...result, reportPath: path, crawlId };
 }
@@ -569,7 +600,7 @@ export async function doKeywordVolume(
   const volumes = await adapter.volumes(opts.queries, { location: opts.location, language: opts.language });
   return {
     volumes,
-    costNote: `Paid API: this call was billed to your ${opts.adapter} account for ${opts.queries.length} keyword(s).`,
+    costNote: `Paid API (${opts.queries.length} keyword(s)). ${opts.adapter === 'dataforseo' ? DATAFORSEO_COST_NOTE : SEMRUSH_COST_NOTE}`,
     disclaimer: KEYWORD_DISCLAIMER,
   };
 }

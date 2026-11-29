@@ -88,7 +88,7 @@ Skills (type them as slash commands, or let Claude pick them up):
 | `/seo-agent-toolkit:keyword-map [langs]` | Candidate queries (Search Console, written by Claude, yours) → clusters → gaps and cannibalisation |
 | `/seo-agent-toolkit:seo-triage [owner/repo]` | Prioritised plan, then GitHub issues **only after you say yes**. You start this one yourself; Claude doesn't invoke it on its own. |
 
-The MCP server `seo` exposes 24 tools, named `mcp__plugin_seo-agent-toolkit_seo__<tool>` in Claude Code. See
+The MCP server `seo` exposes 25 tools, named `mcp__plugin_seo-agent-toolkit_seo__<tool>` in Claude Code. See
 [docs/mcp-tools.md](docs/mcp-tools.md).
 
 Keys: set the environment variables (see [Configuration and keys](#configuration-and-keys)) in the shell you start
@@ -116,8 +116,10 @@ output is piped, so agents get JSON. Progress goes to stderr.
 | `report` | Print a saved report (`--crawl <id>`) |
 | `baseline save` / `baseline diff` | Snapshot the last audit / diff the last audit against it (`--against <id>`) |
 | `gsc report` / `gsc query` / `gsc inspect <url>` / `gsc sitemaps` | Search Console (`--days`, `--no-compare`, `--start`, `--end`, `--dimensions`, `--filter dim:op:expr`) |
+| `gsc sitemaps submit <url>` | Submit a sitemap to Search Console; **dry-run unless `--submit`** |
+| `gsc login [--write]` | One-time browser consent for an OAuth client JSON |
 | `psi <url>` | PageSpeed Insights (`--strategy`, `--category`) |
-| `crux` | CrUX field data (`--origin` or `--url`, `--form-factor`) |
+| `crux` | CrUX field data (`--origin` or `--url`, `--form-factor`; `--history [--periods n]` for the History API) |
 | `bing queries` | Bing Webmaster query stats |
 | `indexnow --urls <file\|->` | IndexNow request; **dry-run unless `--submit`** |
 | `keywords map --queries <file\|->` | Cluster queries and map them to pages (`--lang`, `--crawl`, thresholds) |
@@ -199,10 +201,13 @@ exists.
 Use your own credentials for a property you have verified. Either:
 - a **service account**: create a key file, add the service account's `client_email` as a user on the Search Console
   property, and point `GOOGLE_APPLICATION_CREDENTIALS` at the key file; or
-- an **OAuth client** JSON file.
+- an **OAuth client** JSON file (Desktop app). Run `seo-agent gsc login` once: it prints a Google consent URL, waits
+  for the redirect on `127.0.0.1`, and stores only the refresh token in `<data dir>/google-oauth-token.json`.
 
 Set `GSC_SITE_URL` to the property: `https://example.com/` (URL-prefix property) or `sc-domain:example.com` (Domain
-property). The toolkit requests the read-only scope `webmasters.readonly`.
+property). Reading uses the read-only scope `webmasters.readonly`. Submitting a sitemap
+(`gsc sitemaps submit <url> --submit`, or the `seo_gsc_sitemap_submit` tool with `submit: true`) needs the read/write
+scope `webmasters`; with an OAuth client, run `seo-agent gsc login --write` first.
 
 ## Data sources
 
@@ -240,7 +245,7 @@ What the toolkit does **not** do, by design:
   such runs small.
 - **No Google scraping:** the toolkit never fetches Google search results or autocomplete (Google's spam policies on
   automated queries). Keyword candidates come from you, from Claude, from Search Console or from a paid adapter.
-- **Nothing is submitted without an explicit step:** IndexNow needs `--submit` / `submit: true`; GitHub issues need
+- **Nothing is submitted without an explicit step:** IndexNow and sitemap submission need `--submit` / `submit: true`; GitHub issues need
   `--yes` / `confirm: true`, and the triage skill asks you first.
 - **Secrets stay in the environment:** the config file refuses them, and they are never written to reports, caches,
   logs, tool results or issues.

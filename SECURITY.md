@@ -12,7 +12,7 @@ https://github.com/PovilasJan/seo-agent-toolkit. Do not open a public issue. We 
 - **The config file rejects secret fields**, so `seo-agent.config.json` can be committed safely.
 - **Crawling** stays on the configured site origin (plus its robots.txt, sitemaps and host variants), obeys robots.txt
   and is rate-limited. Single-URL tools (`page`, `render-diff`) check robots.txt too.
-- **Side effects need an explicit step:** IndexNow submission (`--submit` / `submit: true`), GitHub issue creation
+- **Side effects need an explicit step:** IndexNow and Search Console sitemap submission (`--submit` / `submit: true`), GitHub issue creation
   (`--yes` / `confirm: true`, and the triage skill asks you first), paid keyword APIs (`--paid`; the MCP tool tells the
   agent to call it only on request). The `setup` command prints its plan and runs it only with `--yes`.
 - **GitHub issues** are created with the `gh` CLI through `execFile` (no shell); the repository name is validated, the

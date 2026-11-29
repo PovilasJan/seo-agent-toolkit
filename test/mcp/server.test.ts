@@ -17,9 +17,9 @@ import { fetchSitemaps } from '../../src/crawler/sitemap.js';
 import { extractPage } from '../../src/crawler/extract.js';
 import { createRenderer, diffRendered } from '../../src/crawler/render.js';
 import { getGoogleAccessToken } from '../../src/connectors/google-auth.js';
-import { inspectUrl, listSitemaps, querySearchAnalytics, searchConsoleSummary } from '../../src/connectors/gsc.js';
+import { inspectUrl, listSitemaps, querySearchAnalytics, searchConsoleSummary, submitSitemap } from '../../src/connectors/gsc.js';
 import { runPageSpeed } from '../../src/connectors/psi.js';
-import { queryCrux } from '../../src/connectors/crux.js';
+import { queryCrux, queryCruxHistory } from '../../src/connectors/crux.js';
 import { getBingQueryStats } from '../../src/connectors/bing.js';
 import { submitIndexNow } from '../../src/connectors/indexnow.js';
 import { wikiPageviews } from '../../src/connectors/wikimedia.js';
@@ -42,10 +42,15 @@ vi.mock('../../src/crawler/robots.js', () => ({ fetchRobots: vi.fn(), isAllowed:
 vi.mock('../../src/crawler/sitemap.js', () => ({ fetchSitemaps: vi.fn(), parseSitemap: vi.fn() }));
 vi.mock('../../src/crawler/extract.js', () => ({ extractPage: vi.fn() }));
 vi.mock('../../src/crawler/render.js', () => ({ createRenderer: vi.fn(), diffRendered: vi.fn() }));
-vi.mock('../../src/connectors/google-auth.js', () => ({ getGoogleAccessToken: vi.fn(), GSC_READONLY_SCOPE: 'https://www.googleapis.com/auth/webmasters.readonly' }));
-vi.mock('../../src/connectors/gsc.js', () => ({ querySearchAnalytics: vi.fn(), listSitemaps: vi.fn(), inspectUrl: vi.fn(), searchConsoleSummary: vi.fn() }));
+vi.mock('../../src/connectors/google-auth.js', () => ({
+  getGoogleAccessToken: vi.fn(),
+  authorizeInstalledApp: vi.fn(),
+  GSC_READONLY_SCOPE: 'https://www.googleapis.com/auth/webmasters.readonly',
+  GSC_WRITE_SCOPE: 'https://www.googleapis.com/auth/webmasters',
+}));
+vi.mock('../../src/connectors/gsc.js', () => ({ querySearchAnalytics: vi.fn(), listSitemaps: vi.fn(), inspectUrl: vi.fn(), searchConsoleSummary: vi.fn(), submitSitemap: vi.fn() }));
 vi.mock('../../src/connectors/psi.js', () => ({ runPageSpeed: vi.fn() }));
-vi.mock('../../src/connectors/crux.js', () => ({ queryCrux: vi.fn() }));
+vi.mock('../../src/connectors/crux.js', () => ({ queryCrux: vi.fn(), queryCruxHistory: vi.fn() }));
 vi.mock('../../src/connectors/bing.js', () => ({ getBingQueryStats: vi.fn(), getBingSubmissionQuota: vi.fn() }));
 vi.mock('../../src/connectors/indexnow.js', () => ({ submitIndexNow: vi.fn() }));
 vi.mock('../../src/connectors/wikimedia.js', () => ({ wikiPageviews: vi.fn() }));
@@ -53,8 +58,8 @@ vi.mock('../../src/keywords/embedder.js', () => ({ createEmbedder: vi.fn() }));
 vi.mock('../../src/keywords/cluster.js', () => ({ clusterQueries: vi.fn() }));
 vi.mock('../../src/keywords/map.js', () => ({ mapClustersToPages: vi.fn() }));
 vi.mock('../../src/keywords/demand.js', () => ({ attachDemand: vi.fn() }));
-vi.mock('../../src/keywords/adapters/dataforseo.js', () => ({ dataForSeoAdapter: vi.fn() }));
-vi.mock('../../src/keywords/adapters/semrush.js', () => ({ semrushAdapter: vi.fn() }));
+vi.mock('../../src/keywords/adapters/dataforseo.js', () => ({ dataForSeoAdapter: vi.fn(), DATAFORSEO_COST_NOTE: 'DataForSEO charges per request.' }));
+vi.mock('../../src/keywords/adapters/semrush.js', () => ({ semrushAdapter: vi.fn(), SEMRUSH_COST_NOTE: 'Semrush costs units.' }));
 vi.mock('../../src/issues/github.js', async (importOriginal) => ({ ...(await importOriginal<object>()), createIssues: vi.fn() }));
 
 const SECRET = 'TOPSECRET-KEY-123';
@@ -107,7 +112,7 @@ function okResult(r: CallResult): Record<string, unknown> {
 
 const EXPECTED_TOOLS = [
   'seo_version', 'seo_crawl', 'seo_audit', 'seo_findings', 'seo_page', 'seo_render_diff', 'seo_robots', 'seo_sitemap',
-  'seo_link_graph', 'seo_baseline', 'seo_report', 'seo_gsc_report', 'seo_gsc_query', 'seo_gsc_inspect_url', 'seo_gsc_sitemaps',
+  'seo_link_graph', 'seo_baseline', 'seo_report', 'seo_gsc_report', 'seo_gsc_query', 'seo_gsc_inspect_url', 'seo_gsc_sitemaps', 'seo_gsc_sitemap_submit',
   'seo_pagespeed', 'seo_crux', 'seo_bing_queries', 'seo_indexnow', 'seo_keyword_map', 'seo_keyword_demand', 'seo_keyword_volume',
   'seo_issues_draft', 'seo_issues_create',
 ];
@@ -352,6 +357,27 @@ describe('tools', () => {
     r = await (await connect()).call('seo_crux', { origin: 'https://acme-boats.example', formFactor: 'PHONE' });
     expect(okResult(r)).toEqual({ record: null, note: expect.stringContaining('no data') });
     expect(vi.mocked(queryCrux).mock.calls[0]?.[0]).toEqual({ origin: 'https://acme-boats.example', url: undefined, formFactor: 'PHONE' });
+  });
+
+  it('seo_crux history: true uses the CrUX History API', async () => {
+    env = { ...env, CRUX_API_KEY: SECRET };
+    const history = { key: { origin: 'https://acme-boats.example' }, periods: [{ firstDate: '2026-10-01', lastDate: '2026-10-28' }], p75: { largest_contentful_paint: [2100] } };
+    vi.mocked(queryCruxHistory).mockResolvedValue(history);
+    const r = await (await connect()).call('seo_crux', { origin: 'https://acme-boats.example', history: true, periods: 10 });
+    expect(okResult(r)).toEqual({ history });
+    expect(vi.mocked(queryCruxHistory).mock.calls[0]?.[0]).toMatchObject({ origin: 'https://acme-boats.example', collectionPeriodCount: 10 });
+    expect(queryCrux).not.toHaveBeenCalled();
+  });
+
+  it('seo_gsc_sitemap_submit is a dry-run unless submit is true and asks for the write scope', async () => {
+    env = { ...env, GOOGLE_APPLICATION_CREDENTIALS: 'sa.json', GSC_SITE_URL: SITE };
+    vi.mocked(submitSitemap).mockImplementation(async (_site, feed, _auth, o) => ({ dryRun: !o.submit, method: 'PUT', url: `x/${encodeURIComponent(feed)}`, ...(o.submit ? { status: 200 } : {}) }));
+    const { call } = await connect();
+    expect(okResult(await call('seo_gsc_sitemap_submit', { sitemapUrl: `${SITE}sitemap.xml` }))).toMatchObject({ dryRun: true });
+    expect(okResult(await call('seo_gsc_sitemap_submit', { sitemapUrl: `${SITE}sitemap.xml`, submit: true }))).toMatchObject({ dryRun: false, status: 200 });
+    expect(vi.mocked(submitSitemap).mock.calls.map((c) => c[3].submit)).toEqual([false, true]);
+    await vi.mocked(submitSitemap).mock.calls[1]?.[2].token();
+    expect(vi.mocked(getGoogleAccessToken).mock.calls.at(-1)?.[1]).toEqual(['https://www.googleapis.com/auth/webmasters']);
   });
 
   it('seo_bing_queries uses BING_SITE_URL', async () => {

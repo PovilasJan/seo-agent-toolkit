@@ -1,0 +1,32 @@
+{
+  "rows": [
+    {
+      "keys": [
+        "boat rental lisbon"
+      ],
+      "clicks": 12,
+      "impressions": 340,
+      "ctr": 0.0353,
+      "position": 7.4
+    },
+    {
+      "keys": [
+        "valčių nuoma"
+      ],
+      "clicks": 3,
+      "impressions": 90,
+      "ctr": 0.0333,
+      "position": 11.2
+    },
+    {
+      "keys": [
+        "boot huren"
+      ],
+      "clicks": 1,
+      "impressions": 45,
+      "ctr": 0.0222,
+      "position": 14.9
+    }
+  ],
+  "responseAggregationType": "byProperty"
+}

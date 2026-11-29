@@ -1,0 +1,41 @@
+{
+  "inspectionResult": {
+    "inspectionResultLink": "https://search.google.com/search-console/inspect?resource_id=https://example.com/&id=abc",
+    "indexStatusResult": {
+      "sitemap": [
+        "https://example.com/sitemap.xml"
+      ],
+      "referringUrls": [
+        "https://example.com/"
+      ],
+      "verdict": "PASS",
+      "coverageState": "Submitted and indexed",
+      "robotsTxtState": "ALLOWED",
+      "indexingState": "INDEXING_ALLOWED",
+      "lastCrawlTime": "2026-11-20T08:00:00Z",
+      "pageFetchState": "SUCCESSFUL",
+      "googleCanonical": "https://example.com/listings/blue-boat",
+      "userCanonical": "https://example.com/listings/blue-boat",
+      "crawledAs": "MOBILE"
+    },
+    "richResultsResult": {
+      "verdict": "PARTIAL",
+      "detectedItems": [
+        {
+          "richResultType": "Product snippets",
+          "items": [
+            {
+              "name": "Blue boat",
+              "issues": [
+                {
+                  "issueMessage": "Missing field \"priceCurrency\"",
+                  "severity": "WARNING"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

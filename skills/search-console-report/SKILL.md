@@ -24,7 +24,8 @@ Arguments: $ARGUMENTS
 3. For "why is X not indexed": `seo_gsc_inspect_url` (quota 2000 per day per property). Quote `verdict`,
    `coverageState`, `indexingState`, `pageFetchState`, and `googleCanonical` vs `userCanonical`.
 4. Cross-check with the last `seo_audit` findings for the same URLs (`seo_findings` with `url`) when available.
-5. `seo_gsc_sitemaps` for submitted sitemaps with errors or warnings.
+5. `seo_gsc_sitemaps` for submitted sitemaps with errors or warnings. To (re)submit one, call `seo_gsc_sitemap_submit`
+   first without `submit` (dry-run), show the request, and send it with `submit: true` only after the user says yes.
 
 ## Rules
 - Report numbers exactly as returned, with the date range. No forecasts.

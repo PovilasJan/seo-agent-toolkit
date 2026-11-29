@@ -280,13 +280,15 @@ export function buildProgram(io: CliIO = defaultIO()): { program: Command; state
     });
 
   // gsc -----------------------------------------------------------------------
+  /** GSC commands need no crawl site; derive one from the property when none is configured. */
+  const gscSite = (): string | undefined => io.env.SEO_AGENT_SITE || io.env.GSC_SITE_URL?.replace(/^sc-domain:(.*)$/, 'https://$1/') || undefined;
   const gsc = program.command('gsc').description('Google Search Console (your own verified property; GOOGLE_APPLICATION_CREDENTIALS + GSC_SITE_URL)');
   withGlobals(gsc.command('report').description('Performance summary with the previous period for comparison'))
     .option('--days <n>', 'days (data lags a few days)', intArg('--days'), 28)
     .option('--no-compare', 'skip the previous-period totals')
     .action(async (opts, cmd: Command) => {
       const o = g(cmd);
-      const c = await config({ ...o, site: o.site ?? io.env.GSC_SITE_URL?.replace(/^sc-domain:(.*)$/, 'https://$1/') });
+      const c = await config({ ...o, site: o.site ?? gscSite() });
       await show(o, await ops.doGscReport(c, { days: opts.days, compare: opts.compare }), 'Search Console');
     });
   withGlobals(gsc.command('query').description('Raw searchAnalytics.query'))
@@ -299,7 +301,7 @@ export function buildProgram(io: CliIO = defaultIO()): { program: Command; state
     .option('--max-rows <n>', 'total rows', intArg('--max-rows'))
     .action(async (opts, cmd: Command) => {
       const o = g(cmd);
-      const c = await config({ ...o, site: o.site ?? io.env.GSC_SITE_URL?.replace(/^sc-domain:(.*)$/, 'https://$1/') });
+      const c = await config({ ...o, site: o.site ?? gscSite() });
       const r = await ops.doGscQuery(c, {
         startDate: opts.start,
         endDate: opts.end,
@@ -318,11 +320,34 @@ export function buildProgram(io: CliIO = defaultIO()): { program: Command; state
       const c = await config({ ...o, site: o.site ?? url });
       await show(o, await ops.doGscInspect(c, url), `URL inspection ${url}`);
     });
-  withGlobals(gsc.command('sitemaps').description('Sitemaps submitted in Search Console'))
+  const gscSitemaps = withGlobals(gsc.command('sitemaps').description('Sitemaps submitted in Search Console (`sitemaps submit <url>` to submit one)'));
+  gscSitemaps
     .action(async (_opts, cmd: Command) => {
       const o = g(cmd);
-      const c = await config({ ...o, site: o.site ?? io.env.GSC_SITE_URL?.replace(/^sc-domain:(.*)$/, 'https://$1/') });
+      const c = await config({ ...o, site: o.site ?? gscSite() });
       await show(o, await ops.doGscSitemaps(c), 'Search Console sitemaps');
+    });
+  withGlobals(gscSitemaps.command('submit').description('Submit a sitemap to Search Console: dry-run unless --submit (needs the write scope)'))
+    .argument('<sitemap-url>')
+    .option('--submit', 'actually send the request (default: dry-run)')
+    .action(async (sitemapUrl: string, opts, cmd: Command) => {
+      const o = g(cmd);
+      const c = await config({ ...o, site: o.site ?? gscSite() ?? sitemapUrl });
+      if (!opts.submit) log(o, 'dry-run: nothing is sent; add --submit to send');
+      await show(o, await ops.doGscSitemapSubmit(c, sitemapUrl, Boolean(opts.submit)), 'Sitemap submission');
+    });
+  withGlobals(gsc.command('login').description('One-time browser consent for an OAuth client JSON (service accounts need none)'))
+    .option('--write', 'also grant the read/write scope (needed for `gsc sitemaps submit`)')
+    .action(async (opts, cmd: Command) => {
+      const o = g(cmd);
+      const c = await config({ ...o, site: o.site ?? gscSite() ?? 'https://example.invalid/' });
+      const r = await ops.doGscLogin(c, {
+        write: opts.write,
+        onUrl: (url) => io.stderr(`Open this URL in your browser and approve access (waits up to 5 minutes):
+${url}
+`),
+      });
+      await show(o, r, 'Google login');
     });
 
   // psi / crux ----------------------------------------------------------------
@@ -339,11 +364,15 @@ export function buildProgram(io: CliIO = defaultIO()): { program: Command; state
     .option('--origin <url>')
     .option('--url <url>')
     .addOption(new Option('--form-factor <f>').choices(['PHONE', 'DESKTOP', 'TABLET']))
+    .option('--history', 'CrUX History API: p75 per collection period')
+    .option('--periods <n>', 'history periods (1-40, default 25)', intArg('--periods'))
     .action(async (opts, cmd: Command) => {
       const o = g(cmd);
       const target = opts.url ?? opts.origin;
       const c = await config({ ...o, site: o.site ?? target });
-      await show(o, await ops.doCrux(c, { origin: opts.origin, url: opts.url, formFactor: opts.formFactor }), 'CrUX');
+      const t = { origin: opts.origin, url: opts.url, formFactor: opts.formFactor };
+      if (opts.history) await show(o, await ops.doCruxHistory(c, { ...t, collectionPeriodCount: opts.periods }), 'CrUX history');
+      else await show(o, await ops.doCrux(c, t), 'CrUX');
     });
 
   // bing / indexnow -----------------------------------------------------------

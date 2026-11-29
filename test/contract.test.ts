@@ -78,7 +78,6 @@ describe('stubs', () => {
     const stillStubbed: [string, () => unknown][] = [
       ['simhash', () => api.simhash('x')],
       ['buildLinkGraph', () => api.buildLinkGraph({} as never)],
-      ['attachDemand', () => api.attachDemand([], {})],
     ];
     for (const [name, call] of stillStubbed) {
       expect(call, name).toThrow(expect.objectContaining({ code: 'NOT_IMPLEMENTED' }));

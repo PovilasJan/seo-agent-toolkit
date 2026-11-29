@@ -405,6 +405,20 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     async () => guard(async () => ops.doGscSitemaps(await gscConfig())),
   );
 
+  server.registerTool(
+    'seo_gsc_sitemap_submit',
+    {
+      title: 'Submit a sitemap to Search Console',
+      description:
+        'Submit a sitemap URL for the configured property. Dry-run by default (returns the request); it sends only with submit: true, ' +
+        "which needs the read/write scope (OAuth: run `seo-agent gsc login --write` once). Get the user's explicit confirmation before submitting.",
+      inputSchema: z.object({ sitemapUrl: s.url, submit: z.boolean().default(false) }),
+      outputSchema: z.object({ dryRun: z.boolean(), method: z.literal('PUT'), url: z.string(), status: z.number().optional() }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async (a) => guard(async () => ops.doGscSitemapSubmit(await gscConfig(), a.sitemapUrl, a.submit)),
+  );
+
   // --- Performance -----------------------------------------------------------
 
   server.registerTool(
@@ -431,21 +445,29 @@ export function createServer(opts: ServerOptions = {}): McpServer {
     'seo_crux',
     {
       title: 'Chrome UX Report',
-      description: 'Real-user p75 metrics for an origin or URL (CRUX_API_KEY required). record is null when CrUX has too little traffic.',
+      description:
+        'Real-user p75 metrics for an origin or URL (CRUX_API_KEY required). record is null when CrUX has too little traffic. ' +
+        'history: true uses the CrUX History API instead (p75 per collection period, oldest first; periods 1-40, default 25).',
       inputSchema: z.object({
         origin: s.url.optional(),
         url: s.url.optional(),
         formFactor: z.enum(['PHONE', 'DESKTOP', 'TABLET']).optional(),
         history: z.boolean().optional(),
+        periods: z.number().int().min(1).max(40).optional(),
       }),
-      outputSchema: z.object({ record: s.cruxRecord.nullable(), note: z.string().optional() }),
+      outputSchema: z.object({
+        record: s.cruxRecord.nullable().optional(),
+        history: s.cruxHistory.nullable().optional(),
+        note: z.string().optional(),
+      }),
       annotations: READ_NET,
     },
     async (a) =>
       guard(async () => {
-        if (a.history) throw new SeoError('NOT_IMPLEMENTED', 'CrUX History API is not in the connector contract yet', { hint: 'Call without history.' });
         const c = await config({ site: a.origin ?? a.url });
-        return ops.doCrux(c, { origin: a.origin, url: a.url, formFactor: a.formFactor });
+        const target = { origin: a.origin, url: a.url, formFactor: a.formFactor };
+        if (a.history) return ops.doCruxHistory(c, { ...target, collectionPeriodCount: a.periods });
+        return ops.doCrux(c, target);
       }),
   );
 

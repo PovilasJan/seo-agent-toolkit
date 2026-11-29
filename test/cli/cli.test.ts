@@ -12,6 +12,9 @@ import { buildLinkGraph } from '../../src/audit/graph.js';
 import { renderBaselineDiff, renderReport } from '../../src/report/render.js';
 import { fetchRobots, isAllowed } from '../../src/crawler/robots.js';
 import { runPageSpeed } from '../../src/connectors/psi.js';
+import { authorizeInstalledApp } from '../../src/connectors/google-auth.js';
+import { submitSitemap } from '../../src/connectors/gsc.js';
+import { queryCruxHistory } from '../../src/connectors/crux.js';
 import { submitIndexNow } from '../../src/connectors/indexnow.js';
 import { createEmbedder } from '../../src/keywords/embedder.js';
 import { clusterQueries } from '../../src/keywords/cluster.js';
@@ -28,6 +31,14 @@ vi.mock('../../src/audit/graph.js', () => ({ buildLinkGraph: vi.fn() }));
 vi.mock('../../src/report/render.js', () => ({ renderReport: vi.fn(), renderBaselineDiff: vi.fn() }));
 vi.mock('../../src/crawler/robots.js', () => ({ fetchRobots: vi.fn(), isAllowed: vi.fn(), parseRobots: vi.fn() }));
 vi.mock('../../src/connectors/psi.js', () => ({ runPageSpeed: vi.fn() }));
+vi.mock('../../src/connectors/google-auth.js', () => ({
+  getGoogleAccessToken: vi.fn(async () => 'token'),
+  authorizeInstalledApp: vi.fn(),
+  GSC_READONLY_SCOPE: 'https://www.googleapis.com/auth/webmasters.readonly',
+  GSC_WRITE_SCOPE: 'https://www.googleapis.com/auth/webmasters',
+}));
+vi.mock('../../src/connectors/gsc.js', () => ({ querySearchAnalytics: vi.fn(), listSitemaps: vi.fn(), inspectUrl: vi.fn(), searchConsoleSummary: vi.fn(), submitSitemap: vi.fn() }));
+vi.mock('../../src/connectors/crux.js', () => ({ queryCrux: vi.fn(), queryCruxHistory: vi.fn() }));
 vi.mock('../../src/connectors/indexnow.js', () => ({ submitIndexNow: vi.fn() }));
 vi.mock('../../src/keywords/embedder.js', () => ({ createEmbedder: vi.fn() }));
 vi.mock('../../src/keywords/cluster.js', () => ({ clusterQueries: vi.fn() }));
@@ -79,7 +90,8 @@ describe('program', () => {
     }
     const sub = (n: string) => program.commands.find((c) => c.name() === n)?.commands.map((c) => c.name());
     expect(sub('baseline')).toEqual(['save', 'diff']);
-    expect(sub('gsc')).toEqual(['report', 'query', 'inspect', 'sitemaps']);
+    expect(sub('gsc')).toEqual(['report', 'query', 'inspect', 'sitemaps', 'login']);
+    expect(program.commands.find((c) => c.name() === 'gsc')?.commands.find((c) => c.name() === 'sitemaps')?.commands.map((c) => c.name())).toEqual(['submit']);
     expect(sub('keywords')).toEqual(['map', 'demand', 'volume']);
     expect(sub('issues')).toEqual(['draft', 'create']);
     expect(sub('bing')).toEqual(['queries']);
@@ -223,6 +235,38 @@ describe('data sources', () => {
   it('gsc report without credentials -> CONFIG_MISSING, exit 2', async () => {
     expect(await run(['gsc', 'report', '--site', SITE])).toBe(EXIT.USAGE);
     expect(err.join('')).toContain('Search Console is not configured');
+  });
+
+  it('gsc login prints the consent URL and asks for the write scope with --write', async () => {
+    vi.mocked(authorizeInstalledApp).mockImplementation(async (_c, _s, o) => {
+      o.onUrl('https://consent.example/auth');
+      return { tokenFile: join(dir, 'google-oauth-token.json') };
+    });
+    const env = { GOOGLE_APPLICATION_CREDENTIALS: join(dir, 'client.json'), GSC_SITE_URL: 'sc-domain:acme-boats.example' };
+    expect(await run(['gsc', 'login', '--write'], env)).toBe(EXIT.OK);
+    expect(err.join('')).toContain('https://consent.example/auth');
+    expect(vi.mocked(authorizeInstalledApp).mock.calls[0]?.[1]).toEqual(['https://www.googleapis.com/auth/webmasters']);
+    expect(stdoutJson()).toMatchObject({ tokenFile: join(dir, 'google-oauth-token.json') });
+    expect(await run(['gsc', 'login'])).toBe(EXIT.USAGE);
+  });
+
+  it('gsc sitemaps submit is a dry-run unless --submit', async () => {
+    vi.mocked(submitSitemap).mockImplementation(async (_site, _feed, _auth, o) => ({ dryRun: !o.submit, method: 'PUT', url: 'u' }));
+    const env = { GOOGLE_APPLICATION_CREDENTIALS: 'sa.json', GSC_SITE_URL: SITE };
+    expect(await run(['gsc', 'sitemaps', 'submit', `${SITE}sitemap.xml`], env)).toBe(EXIT.OK);
+    expect(err.join('')).toContain('dry-run');
+    expect(await run(['gsc', 'sitemaps', 'submit', `${SITE}sitemap.xml`, '--submit'], env)).toBe(EXIT.OK);
+    expect(vi.mocked(submitSitemap).mock.calls.map((c) => [c[0], c[1], c[3].submit])).toEqual([
+      [SITE, `${SITE}sitemap.xml`, false],
+      [SITE, `${SITE}sitemap.xml`, true],
+    ]);
+  });
+
+  it('crux --history calls the History API', async () => {
+    vi.mocked(queryCruxHistory).mockResolvedValue(null);
+    expect(await run(['crux', '--origin', 'https://acme-boats.example', '--history', '--periods', '5'], { CRUX_API_KEY: 'k' })).toBe(EXIT.OK);
+    expect(stdoutJson()).toMatchObject({ history: null });
+    expect(vi.mocked(queryCruxHistory).mock.calls[0]?.[0]).toMatchObject({ collectionPeriodCount: 5 });
   });
 
   it('robots tests URLs with the given UA', async () => {
