@@ -171,6 +171,16 @@ describe('tools', () => {
     expect(crawlSite).toHaveBeenCalledTimes(1);
   });
 
+  it('seo_crawl rejects non-http(s) site URLs without crawling (#8)', async () => {
+    const { call } = await connect();
+    for (const site of ['file:///etc/passwd', 'ftp://example.com/']) {
+      const r = await call('seo_crawl', { site });
+      expect(r.isError).toBe(true);
+      expect(r.content[0]?.text).not.toMatch(/^INTERNAL/);
+    }
+    expect(crawlSite).not.toHaveBeenCalled();
+  });
+
   it('seo_audit returns at most 25 findings plus report paths', async () => {
     const { call } = await connect();
     const out = okResult(await call('seo_audit', { site: SITE, failOn: 'warning' }));

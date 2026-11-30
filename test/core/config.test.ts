@@ -57,3 +57,22 @@ describe('url helpers', () => {
     expect(matchesPattern('/listings/a/b', '/listings/**')).toBe(true);
   });
 });
+
+describe('site URL scheme (#8)', () => {
+  it('accepts http and https, rejects file:, ftp: and others as CONFIG_INVALID', () => {
+    expect(parseConfig({ site: 'http://localhost:8080/' }).site).toBe('http://localhost:8080/');
+    expect(parseConfig({ site: 'https://example.com/' }).site).toBe('https://example.com/');
+    for (const site of ['file:///etc/passwd', 'ftp://example.com/', 'javascript:alert(1)', 'data:text/html,x']) {
+      let caught: unknown;
+      try {
+        parseConfig({ site });
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(SeoError);
+      expect((caught as SeoError).code).toBe('CONFIG_INVALID');
+      expect((caught as SeoError).message).toContain('http:// or https://');
+    }
+    expect(() => parseConfig({ site: 'https://example.com/', crawl: { hostVariants: ['ftp://example.com/'] } })).toThrow(SeoError);
+  });
+});

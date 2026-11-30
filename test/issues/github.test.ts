@@ -114,3 +114,31 @@ describe('createIssues', () => {
     expect([...(await trackedFindingIds('octo/site', run))]).toEqual(['a:1', 'b:2']);
   });
 });
+
+describe('draftIssues with mixed messages and fixes in one group (#6)', () => {
+  const group = [
+    f('schema.required-missing:biz', { message: 'LocalBusiness is missing required address', fix: 'Add address to the LocalBusiness markup.', docs: ['https://example.org/local'] }),
+    f('schema.required-missing:p1', { message: 'Product is missing required one of offers / review / aggregateRating', fix: 'Add offers, review or aggregateRating to the Product markup.', docs: ['https://example.org/product'] }),
+    f('schema.required-missing:p2', { message: 'Product is missing required one of offers / review / aggregateRating', fix: 'Add offers, review or aggregateRating to the Product markup.', docs: ['https://example.org/product'] }),
+  ];
+
+  it('uses a neutral title, lists every distinct fix and doc, and each finding with its own message', () => {
+    const [d] = draftIssues(group, { maxIssues: 1 });
+    expect(d?.title).toBe('[SEO] schema.required-missing on 3 pages');
+    expect(d?.body).not.toContain('**Problem:** LocalBusiness');
+    expect(d?.body).toContain('**Suggested fixes:**');
+    expect(d?.body).toContain('- Add address to the LocalBusiness markup. (1 finding)');
+    expect(d?.body).toContain('- Add offers, review or aggregateRating to the Product markup. (2 findings)');
+    expect(d?.body).toContain('https://example.org/local');
+    expect(d?.body).toContain('https://example.org/product');
+    expect(d?.body).toContain('https://acme-boats.example/p1: Product is missing required one of offers');
+    expect(d?.body).toContain('https://acme-boats.example/biz: LocalBusiness is missing required address');
+  });
+
+  it('a template group with different counts gets "on N pages (template x)"', () => {
+    const thin = [f('content.thin:a', { template: 'listings', message: '84 visible words' }), f('content.thin:b', { template: 'listings', message: '97 visible words' })];
+    const [d] = draftIssues(thin, { maxIssues: 1 });
+    expect(d?.title).toBe('[SEO] content.thin on 2 pages (template listings)');
+    expect(d?.body).toContain('**Suggested fix:** Fix it.');
+  });
+});

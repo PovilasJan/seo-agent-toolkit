@@ -12,8 +12,11 @@ export const CONFIG_FILE = 'seo-agent.config.json';
 
 const SECRET_KEYS = new Set(['psiApiKey', 'cruxApiKey', 'apiKey', 'password', 'key']);
 
+/** Only http: and https: URLs can be crawled; file:, ftp: and others are rejected as CONFIG_INVALID / INVALID_INPUT (#8). */
+export const httpUrl = (): z.ZodURL => z.url({ protocol: /^https?$/, error: 'must be an http:// or https:// URL' });
+
 const configSchema = z.object({
-  site: z.url(),
+  site: httpUrl(),
   userAgent: z.string().min(3).default(DEFAULT_USER_AGENT),
   crawl: z
     .object({
@@ -25,7 +28,7 @@ const configSchema = z.object({
       include: z.array(z.string()).default([]),
       exclude: z.array(z.string()).default([]),
       render: z.enum(['off', 'auto', 'always']).default('off'),
-      hostVariants: z.array(z.url()).default([]),
+      hostVariants: z.array(httpUrl()).default([]),
       useSitemaps: z.boolean().default(true),
     })
     .prefault({}),

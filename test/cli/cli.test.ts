@@ -1,5 +1,5 @@
 // Owner: Stream C. Runs main(argv) in-process with every stream A/B library call stubbed (vi.mock). No network.
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -162,6 +162,16 @@ describe('crawl and audit', () => {
   it('no site configured -> CONFIG_MISSING, exit 2', async () => {
     expect(await run(['crawl'])).toBe(EXIT.USAGE);
     expect(err.join('')).toContain('CONFIG_MISSING');
+  });
+
+  it('non-http(s) site URLs are a usage error before anything is fetched (#8)', async () => {
+    for (const site of ['file:///C:/Windows/win.ini', 'ftp://example.com/']) {
+      err = [];
+      expect(await run(['crawl', '--site', site, '--max-pages', '1'])).toBe(EXIT.USAGE);
+      expect(err.join('')).toContain('CONFIG_INVALID');
+      expect(err.join('')).toContain('http:// or https://');
+    }
+    expect(crawlSite).not.toHaveBeenCalled();
   });
 
   it('a stubbed library function -> exit 4; a runtime error -> exit 3 with secrets redacted', async () => {
@@ -334,6 +344,28 @@ describe('keywords', () => {
     expect(crawlSite).toHaveBeenCalledTimes(1);
   });
 
+  it('keywords map uses the saved crawl (and its site) when no --site is given (#7)', async () => {
+    await run(['crawl', '--site', SITE]);
+    out = [];
+    const file = join(dir, 'q.txt');
+    await writeFile(file, 'kayak rental\n', 'utf8');
+    vi.mocked(createEmbedder).mockResolvedValue({ id: 'fake', dimensions: 2, embed: async () => [] });
+    vi.mocked(clusterQueries).mockResolvedValue([{ id: 'c1', label: 'kayak rental', queries: [{ query: 'kayak rental', source: 'user' }], demand: [] }]);
+    vi.mocked(attachDemand).mockImplementation((c) => c);
+    vi.mocked(mapClustersToPages).mockResolvedValue([{ clusterId: 'c1', status: 'gap', pages: [] }]);
+    expect(await run(['keywords', 'map', '--queries', file])).toBe(EXIT.OK);
+    expect(stdoutJson<{ crawlId: string }>().crawlId).toBeTruthy();
+    expect(crawlSite).toHaveBeenCalledTimes(1); // only the explicit crawl above, no new one
+    expect(vi.mocked(createEmbedder).mock.calls[0]?.[0].site).toBe(SITE);
+  });
+
+  it('keywords map without --site and without a saved crawl is still CONFIG_MISSING (#7)', async () => {
+    const file = join(dir, 'q.txt');
+    await writeFile(file, 'kayak rental\n', 'utf8');
+    expect(await run(['keywords', 'map', '--queries', file])).toBe(EXIT.USAGE);
+    expect(err.join('')).toContain('CONFIG_MISSING');
+  });
+
   it('keywords volume refuses without --paid', async () => {
     const file = join(dir, 'q.txt');
     await writeFile(file, 'a\n', 'utf8');
@@ -375,23 +407,89 @@ describe('issues', () => {
 });
 
 describe('setup', () => {
-  it('prints the plan without --yes and runs one npm install (+ chromium) with --yes', async () => {
-    const runner = vi.fn(async () => 0);
-    expect(await run(['setup', '--embeddings', '--playwright'], {}, { setupRunner: runner })).toBe(EXIT.OK);
+  /** A step runner that "installs" fake packages the way npm would: node_modules/<name> in the step's cwd. */
+  const fakeInstaller = (names: string[]) =>
+    vi.fn(async (step: { cmd: string; cwd: string }) => {
+      if (step.cmd !== 'npm') return 0;
+      for (const name of names) {
+        const pkgDir = join(step.cwd, 'node_modules', ...name.split('/'));
+        await mkdir(pkgDir, { recursive: true });
+        await writeFile(join(pkgDir, 'package.json'), JSON.stringify({ name, version: '9.9.9', type: 'module', exports: './index.js' }), 'utf8');
+        await writeFile(join(pkgDir, 'index.js'), `export const marker = ${JSON.stringify(name)};\n`, 'utf8');
+      }
+      return 0;
+    });
+
+  it('prints the plan without --yes; installs into the extras folder, not the package root (#4)', async () => {
+    const extras = join(dir, 'extras');
+    const env = { SEO_AGENT_EXTRAS_DIR: extras };
+    const runner = fakeInstaller(['@huggingface/transformers', 'playwright']);
+    expect(await run(['setup', '--embeddings', '--playwright'], env, { setupRunner: runner })).toBe(EXIT.OK);
     expect(runner).not.toHaveBeenCalled();
-    const plan = stdoutJson<{ dryRun: boolean; steps: { command: string }[] }>();
+    const plan = stdoutJson<{ dryRun: boolean; extrasDir: string; steps: { command: string; cwd: string }[] }>();
     expect(plan.dryRun).toBe(true);
+    expect(plan.extrasDir).toBe(extras);
     expect(plan.steps.map((s) => s.command)).toEqual([
-      'npm install --no-save --no-audit --no-fund @huggingface/transformers@^4.3.2 playwright@^1.65.0',
+      'npm install --no-audit --no-fund @huggingface/transformers@^4.3.2 playwright@^1.65.0',
       'npx playwright install chromium',
     ]);
-    expect(await run(['setup', '--embeddings', '--yes'], {}, { setupRunner: runner })).toBe(EXIT.OK);
-    expect(runner).toHaveBeenCalledTimes(1);
+    expect(plan.steps.every((s) => s.cwd === extras)).toBe(true);
+    expect(plan.steps[0]?.command).not.toContain('--no-save');
+
+    out = [];
+    expect(await run(['setup', '--embeddings', '--playwright', '--yes'], env, { setupRunner: runner })).toBe(EXIT.OK);
+    expect(runner).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(await readFile(join(extras, 'package.json'), 'utf8'))).toMatchObject({ private: true });
+    const r = stdoutJson<{ extrasDir: string; installed: { name: string; version: string; resolved: string }[] }>();
+    expect(r.installed.map((p) => [p.name, p.version])).toEqual([
+      ['@huggingface/transformers', '9.9.9'],
+      ['playwright', '9.9.9'],
+    ]);
+    expect(r.installed.every((p) => p.resolved.startsWith('file:'))).toBe(true);
+    // ...and the library loader finds them there
+    const { importOptional } = await import('../../src/core/optional.js');
+    const notFound = Object.assign(new Error('nope'), { code: 'ERR_MODULE_NOT_FOUND' });
+    const mod = await importOptional<{ marker: string }>('playwright', { extrasDir: extras, missing: { message: 'm', hint: 'h' }, bareImport: async () => Promise.reject(notFound) });
+    expect(mod.marker).toBe('playwright');
+  });
+
+  it('npm exiting 0 without placing the package is a failure, not "Setup done" (#4 regression)', async () => {
+    const env = { SEO_AGENT_EXTRAS_DIR: join(dir, 'extras') };
+    expect(await run(['setup', '--embeddings', '--yes'], env, { setupRunner: async () => 0 })).toBe(EXIT.RUNTIME);
+    expect(err.join('')).toContain('OPTIONAL_DEP_MISSING');
+    expect(err.join('')).toContain('@huggingface/transformers does not resolve');
+    expect(out.join('')).toBe('');
   });
 
   it('a failing step exits 3; no choice is a usage error', async () => {
-    expect(await run(['setup', '--playwright', '--yes'], {}, { setupRunner: async () => 1 })).toBe(EXIT.RUNTIME);
+    expect(await run(['setup', '--playwright', '--yes'], { SEO_AGENT_EXTRAS_DIR: join(dir, 'extras') }, { setupRunner: async () => 1 })).toBe(EXIT.RUNTIME);
     expect(await run(['setup'])).toBe(EXIT.USAGE);
+  });
+});
+
+describe('process exit (#5)', () => {
+  it('sets process.exitCode and never calls exit() directly; the safety timer does not keep the process alive', async () => {
+    const { finishCli } = await import('../../src/cli/index.js');
+    vi.useFakeTimers();
+    try {
+      const proc = { exitCode: undefined as number | string | null | undefined, exit: vi.fn() as unknown as (code?: number) => never };
+      finishCli(3, 'psi', proc);
+      expect(proc.exitCode).toBe(3);
+      expect(proc.exit).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(29_000);
+      expect(proc.exit).not.toHaveBeenCalled();
+      const mcp = { exitCode: undefined as number | string | null | undefined, exit: vi.fn() as unknown as (code?: number) => never };
+      finishCli(0, 'mcp', mcp);
+      expect(mcp.exitCode).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the CLI source has no unconditional process.exit()', async () => {
+    const src = await readFile(join(import.meta.dirname, '..', '..', 'src', 'cli', 'index.ts'), 'utf8');
+    const calls = src.split('\n').filter((l) => /process\.exit\(/.test(l) && !l.trim().startsWith('//') && !l.trim().startsWith('*'));
+    expect(calls).toEqual([]);
   });
 });
 

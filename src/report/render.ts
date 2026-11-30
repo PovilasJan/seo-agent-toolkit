@@ -28,6 +28,13 @@ function groupByRule(findings: Finding[]): Map<string, Finding[]> {
   return m;
 }
 
+/** Findings of one rule keyed by their fix text, in first-seen order. */
+function groupByFix(findings: Finding[]): Map<string, Finding[]> {
+  const m = new Map<string, Finding[]>();
+  for (const f of findings) m.set(f.fix, [...(m.get(f.fix) ?? []), f]);
+  return m;
+}
+
 function markdown(r: AuditReport): string {
   const out: string[] = [];
   const s = r.summary;
@@ -68,17 +75,22 @@ function markdown(r: AuditReport): string {
     const ofSev = r.findings.filter((f) => f.severity === sev);
     if (ofSev.length === 0) continue;
     for (const [ruleId, list] of groupByRule(ofSev)) {
-      const head = list[0]!;
       out.push(`### ${sev.toUpperCase()} \`${ruleId}\` (${list.length})`, '');
-      out.push(`**Fix:** ${head.fix}`, '');
-      if (head.docs.length > 0) out.push(`Docs: ${head.docs.join(' , ')}`, '');
-      for (const f of list.slice(0, MD_PER_RULE)) {
-        out.push(`- \`${pathOf(f.url)}\`${f.template ? ` [${f.template}]` : ''}: ${f.message}`);
-        if (f.relatedUrls?.length) out.push(`  - related: ${f.relatedUrls.slice(0, 5).map(pathOf).join(', ')}${f.relatedUrls.length > 5 ? ', \u2026' : ''}`);
-        for (const e of f.evidence.slice(0, 2)) out.push(`  - ${e.detail}${e.value !== undefined ? `: \`${esc(fmtValue(e.value))}\`` : ''}`);
+      // One rule can carry different fixes (e.g. schema.required-missing for LocalBusiness and for Product), so each
+      // finding is listed under its own fix text, never under the first finding's (#6).
+      const byFix = groupByFix(list);
+      for (const [fix, ofFix] of byFix) {
+        out.push(byFix.size > 1 ? `**Fix (${ofFix.length}):** ${fix}` : `**Fix:** ${fix}`, '');
+        const docs = [...new Set(ofFix.flatMap((f) => f.docs))];
+        if (docs.length > 0) out.push(`Docs: ${docs.join(' , ')}`, '');
+        for (const f of ofFix.slice(0, MD_PER_RULE)) {
+          out.push(`- \`${pathOf(f.url)}\`${f.template ? ` [${f.template}]` : ''}: ${f.message}`);
+          if (f.relatedUrls?.length) out.push(`  - related: ${f.relatedUrls.slice(0, 5).map(pathOf).join(', ')}${f.relatedUrls.length > 5 ? ', \u2026' : ''}`);
+          for (const e of f.evidence.slice(0, 2)) out.push(`  - ${e.detail}${e.value !== undefined ? `: \`${esc(fmtValue(e.value))}\`` : ''}`);
+        }
+        if (ofFix.length > MD_PER_RULE) out.push(`- \u2026 and ${ofFix.length - MD_PER_RULE} more (see the JSON report)`);
+        out.push('');
       }
-      if (list.length > MD_PER_RULE) out.push(`- \u2026 and ${list.length - MD_PER_RULE} more (see the JSON report)`);
-      out.push('');
     }
   }
 

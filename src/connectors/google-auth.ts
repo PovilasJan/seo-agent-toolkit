@@ -168,8 +168,9 @@ export async function authorizeInstalledApp(
       code_challenge_method: 'S256',
       code_challenge: codeChallenge,
     });
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const code = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new SeoError('TIMEOUT', 'Timed out waiting for Google consent')), io.timeoutMs ?? 300_000);
+      timer = setTimeout(() => reject(new SeoError('TIMEOUT', 'Timed out waiting for Google consent')), io.timeoutMs ?? 300_000);
       server.on('request', (req, res) => {
         const u = new URL(req.url ?? '/', redirectUri);
         if (u.pathname !== '/oauth2callback') {
@@ -185,7 +186,7 @@ export async function authorizeInstalledApp(
         else reject(new SeoError('AUTH', `Google consent was not granted (${err ?? 'no code'})`));
       });
       io.onUrl(url);
-    });
+    }).finally(() => clearTimeout(timer));
     const { tokens } = await client.getToken({ code, codeVerifier, redirect_uri: redirectUri });
     if (!tokens.refresh_token) throw new SeoError('AUTH', 'Google returned no refresh token');
     const file = tokenPath(config);
@@ -196,6 +197,8 @@ export async function authorizeInstalledApp(
   } catch (e) {
     throw authError(e);
   } finally {
+    // Close the browser's keep-alive connection too, so no handle keeps the CLI process alive (#5).
+    server.closeAllConnections();
     server.close();
   }
 }
