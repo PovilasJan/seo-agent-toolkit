@@ -50,24 +50,43 @@ function oneLine(s: string, max = 300): string {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
+const sameMessage = (group: Finding[]): boolean => group.every((f) => f.message === group[0]?.message);
+
+/** Distinct fix texts with their counts, in first-seen order. */
+function distinctFixes(group: Finding[]): [string, number][] {
+  const m = new Map<string, number>();
+  for (const f of group) m.set(f.fix, (m.get(f.fix) ?? 0) + 1);
+  return [...m.entries()];
+}
+
 function renderBody(group: Finding[], ruleId: string, template: string | undefined): string {
   const first = group[0] as Finding;
+  const same = sameMessage(group);
   const lines: string[] = [];
   lines.push(`**Rule:** \`${ruleId}\` (${first.category}, ${worst(group)})`);
   if (template) lines.push(`**Template:** \`${template}\``);
   lines.push(`**Affected:** ${group.length} finding${group.length === 1 ? '' : 's'}`, '');
-  lines.push(`**Problem:** ${oneLine(first.message)}`, '');
-  lines.push(`**Suggested fix:** ${oneLine(first.fix, 1000)}`, '');
-  if (first.docs.length > 0) {
+  // Problem, fix and docs describe every finding in the group, not only the first one (#6).
+  lines.push(same ? `**Problem:** ${oneLine(first.message)}` : '**Problem:** the findings below differ in detail; each one lists its own message.', '');
+  const fixes = distinctFixes(group);
+  if (fixes.length === 1) lines.push(`**Suggested fix:** ${oneLine(first.fix, 1000)}`, '');
+  else {
+    lines.push('**Suggested fixes:**');
+    for (const [fix, n] of fixes) lines.push(`- ${oneLine(fix, 1000)} (${n} finding${n === 1 ? '' : 's'})`);
+    lines.push('');
+  }
+  const docs = [...new Set(group.flatMap((f) => f.docs))];
+  if (docs.length > 0) {
     lines.push('**Docs:**');
-    for (const d of first.docs) lines.push(`- ${d}`);
+    for (const d of docs) lines.push(`- ${d}`);
     lines.push('');
   }
   lines.push('**Findings:**');
   for (const f of group.slice(0, MAX_LISTED_FINDINGS)) {
     const where = f.url ?? 'site-wide';
+    const msg = same ? '' : `: ${oneLine(f.message, 300)}`;
     const ev = f.evidence[0] ? ` — ${oneLine(f.evidence[0].detail, 200)}` : '';
-    lines.push(`- \`${f.id}\` ${where}${ev}`);
+    lines.push(`- \`${f.id}\` ${where}${msg}${ev}`);
   }
   if (group.length > MAX_LISTED_FINDINGS) lines.push(`- … and ${group.length - MAX_LISTED_FINDINGS} more (see the JSON report)`);
   lines.push('', '_Drafted by seo-agent-toolkit from a site audit. Evidence is public page data._', '');
@@ -79,6 +98,14 @@ function renderBody(group: Finding[], ruleId: string, template: string | undefin
     body += marker;
   }
   return body;
+}
+
+/** A title scope that does not repeat one finding's details: "on 3 pages (template listings)" or "4 findings". */
+function neutralScope(group: Finding[]): string {
+  const first = group[0] as Finding;
+  const pages = new Set(group.map((f) => f.url).filter(Boolean)).size;
+  const what = pages === group.length ? `on ${pages} page${pages === 1 ? '' : 's'}` : `${group.length} findings`;
+  return first.template ? `${what} (template ${first.template})` : what;
 }
 
 /** Groups findings by ruleId (+template) into issue drafts; body lists evidence, fix and docs. */
@@ -101,7 +128,7 @@ export function draftIssues(findings: Finding[], opts: { maxIssues: number }): I
     const scope = first.template ? `template ${first.template}` : group.length === 1 && first.url ? new URL(first.url).pathname : `${group.length} URLs`;
     const sev = worst(group);
     return {
-      title: oneLine(`[SEO] ${first.ruleId}: ${first.message.replace(/\.$/, '')} (${scope})`, 200),
+      title: oneLine(sameMessage(group) ? `[SEO] ${first.ruleId}: ${first.message.replace(/\.$/, '')} (${scope})` : `[SEO] ${first.ruleId} ${neutralScope(group)}`, 200),
       body: renderBody(group, first.ruleId, first.template),
       labels: ['seo', `severity:${sev}`],
       findingIds: group.map((f) => f.id),

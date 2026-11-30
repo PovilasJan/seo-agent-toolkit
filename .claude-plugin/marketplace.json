@@ -6,7 +6,7 @@
     {
       "name": "seo-agent-toolkit",
       "description": "Polite crawler, site audit, Google/Bing data connectors and keyword mapping for Claude Code.",
-      "source": { "source": "github", "repo": "PovilasJan/seo-agent-toolkit", "ref": "release" },
+      "source": { "source": "url", "url": "https://github.com/PovilasJan/seo-agent-toolkit.git", "ref": "release" },
       "category": "seo"
     }
   ]

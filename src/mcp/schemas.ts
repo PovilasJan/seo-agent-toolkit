@@ -2,8 +2,9 @@
 // Output schemas are validated by the SDK on every successful call (McpServer.validateToolOutput),
 // so they describe the contract loosely (extra fields allowed) rather than duplicating every field.
 import * as z from 'zod';
+import { httpUrl } from '../core/config.js';
 
-export const url = z.url();
+export const url = httpUrl();
 export const severity = z.enum(['error', 'warning', 'notice']);
 export const category = z.enum([
   'crawlability',

@@ -1,5 +1,5 @@
 // Owner: Stream B.
-// Optional peer dependency @huggingface/transformers, imported lazily. Missing -> OPTIONAL_DEP_MISSING with an install hint.
+// Optional peer dependency @huggingface/transformers, imported lazily (package or extras folder, see core/optional.ts). Missing -> OPTIONAL_DEP_MISSING with an install hint.
 // API used (published types of @huggingface/transformers@4.3.2):
 // - `env.cacheDir` (file-system cache dir), `env.allowRemoteModels` (types/env.d.ts);
 // - `pipeline('feature-extraction', model, { dtype })`, call with `{ pooling: 'mean', normalize: true }` -> Tensor
@@ -10,6 +10,7 @@
 import { join } from 'node:path';
 import type { Embedder, SeoConfig } from '../types.js';
 import { SeoError } from '../core/errors.js';
+import { importOptional } from '../core/optional.js';
 import { l2normalise } from './vectors.js';
 
 const PACKAGE = '@huggingface/transformers';
@@ -46,16 +47,10 @@ const prefixFor = (model: string): string => (/(^|\/)(multilingual-)?e5-/i.test(
 
 async function importTransformers(opts?: EmbedderOptions): Promise<TransformersLike> {
   if (opts?.importModule) return opts.importModule();
-  try {
-    // A variable specifier keeps TypeScript from requiring the optional package at build time.
-    const spec: string = PACKAGE;
-    return (await import(spec)) as TransformersLike;
-  } catch (e) {
-    throw new SeoError('OPTIONAL_DEP_MISSING', `${PACKAGE} is not installed (needed for keyword clustering)`, {
-      hint: `Run: seo-agent setup --embeddings   (or: npm i ${PACKAGE})`,
-      cause: e,
-    });
-  }
+  // Bare import first, then the extras folder that `seo-agent setup --embeddings` installs into (core/optional.ts).
+  return importOptional<TransformersLike>(PACKAGE, {
+    missing: { message: `${PACKAGE} is not installed (needed for keyword clustering)`, hint: 'Run: seo-agent setup --embeddings --yes' },
+  });
 }
 
 /** transformers.js feature-extraction pipeline, pooling 'mean', normalize true; models cached in keywords.modelCacheDir. */

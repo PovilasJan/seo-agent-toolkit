@@ -49,11 +49,14 @@ Requirements: **Node.js 22 or 24 (LTS)**. `engines` is `>=22.13`; Node 25 works 
 
 ### Claude Code plugin (recommended)
 ```
-claude plugin marketplace add PovilasJan/seo-agent-toolkit
+claude plugin marketplace add https://github.com/PovilasJan/seo-agent-toolkit.git
 claude plugin install seo-agent-toolkit@seo-agent-toolkit
 ```
-The marketplace installs from the `release` branch, which carries the built `dist/`. Claude Code installs the runtime
-dependencies from the lockfile when it copies the plugin.
+- **The `release` branch is required.** The plugin installs from the `release` branch, which carries the built
+  `dist/`; `main` has no build output. Until `release` exists on GitHub, the install fails.
+- **HTTPS, no SSH key needed.** Both the marketplace URL above and the plugin source in `marketplace.json` are HTTPS git
+  URLs, so the repository is cloned over HTTPS.
+- Claude Code installs the runtime dependencies from the lockfile when it copies the plugin.
 
 ### CLI from source
 ```
@@ -69,13 +72,18 @@ Two features need heavy optional packages. Nothing heavy installs on its own; yo
 seo-agent setup --embeddings --playwright          # prints the plan
 seo-agent setup --embeddings --playwright --yes    # runs it
 ```
+Plugin users without the CLI on their PATH can run the same command with Node from the plugin folder:
+`node <plugin folder>/dist/cli/index.js setup --embeddings --yes`.
 - `--embeddings` installs `@huggingface/transformers` for keyword clustering. The default model
   (`Xenova/paraphrase-multilingual-MiniLM-L12-v2`, quantized, about 118 MB) downloads on first use and is cached in
   `SEO_AGENT_MODEL_DIR` (plugin: the plugin data directory; CLI: `.seo-agent/models`).
 - `--playwright` installs `playwright` and its Chromium build for `render-diff` and `--render auto|always`.
 
-Both install into the package's own folder, because the library loads them from there. For the plugin that is the
-installed plugin version, so run setup again after a plugin update.
+Both install into a user-level **extras folder**, `~/.seo-agent-toolkit/extras` (override with
+`SEO_AGENT_EXTRAS_DIR`), not into the package. The CLI and the plugin's MCP server load them from there, so one setup
+serves both and survives plugin updates. Setup checks that each package resolves from that folder afterwards and exits
+with code 3 if it does not. A plain `npm i @huggingface/transformers` / `npm i playwright` inside this repository does
+**not** work: they are optional peer dependencies, and npm does not place those when a lockfile exists.
 
 ## Use with Claude Code
 Skills (type them as slash commands, or let Claude pick them up):
@@ -121,12 +129,14 @@ output is piped, so agents get JSON. Progress goes to stderr.
 | `crux` | CrUX field data (`--origin` or `--url`, `--form-factor`; `--history [--periods n]` for the History API) |
 | `bing queries` | Bing Webmaster query stats |
 | `indexnow --urls <file\|->` | IndexNow request; **dry-run unless `--submit`** |
-| `keywords map --queries <file\|->` | Cluster queries and map them to pages (`--lang`, `--crawl`, thresholds) |
+| `keywords map --queries <file\|->` | Cluster queries and map them to pages of the last crawl; needs `--site` only when no crawl is saved (`--lang`, `--crawl`, thresholds) |
 | `keywords demand --topic lang:Article` | Wikipedia pageviews (topic interest, not search volume; `--start`, `--end` as YYYYMMDD) |
 | `keywords volume --paid` | **Paid** volumes via your DataForSEO or Semrush account (`--adapter`, `--location`, `--language`) |
 | `issues draft` / `issues create --repo owner/name --yes` | GitHub issues via `gh`; create needs `--yes` |
-| `setup --embeddings --playwright [--yes]` | Install the optional extras |
+| `setup --embeddings --playwright [--yes]` | Install the optional extras into the extras folder |
 | `mcp` | Start the MCP server on stdio |
+
+Site URLs must be `http://` or `https://`; other schemes (`file:`, `ftp:`) are a usage error (exit 2).
 
 **Exit codes:** `0` ok · `1` gate failed (`--fail-on` threshold hit, or baseline regressions) · `2` usage or config
 error · `3` runtime error (network, auth, quota) · `4` not implemented.
@@ -146,7 +156,7 @@ seo-agent issues draft && seo-agent issues create --repo you/site --yes
 ```
 
 Artifacts live in the data directory (default `.seo-agent/`, git-ignored): `crawls/`, `reports/`, `snapshots/`,
-`issues/`, `keywords/`, `cache/`, `models/`. Ids are UTC timestamps such as `20261130T101500Z`.
+`issues/`, `keywords/`, `models/`. Ids are UTC timestamps such as `20261130T101500Z`.
 
 ## MCP server
 ```
@@ -186,12 +196,17 @@ Secrets and per-machine settings come from environment variables only (copy `.en
 | Variable | For |
 |---|---|
 | `SEO_AGENT_SITE`, `SEO_AGENT_USER_AGENT`, `SEO_AGENT_DATA_DIR`, `SEO_AGENT_MODEL_DIR` | Default site, crawler identity, data and model folders |
+| `SEO_AGENT_EXTRAS_DIR` | Where `setup` installs the optional extras (default `~/.seo-agent-toolkit/extras`) |
 | `GOOGLE_APPLICATION_CREDENTIALS`, `GSC_SITE_URL` | Search Console (see below) |
 | `PSI_API_KEY` | PageSpeed Insights (optional) |
 | `CRUX_API_KEY` | CrUX (required for CrUX) |
 | `BING_WEBMASTER_API_KEY`, `BING_SITE_URL` | Bing Webmaster Tools |
 | `INDEXNOW_KEY`, `INDEXNOW_KEY_LOCATION` | IndexNow |
 | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD`, `SEMRUSH_API_KEY` | Optional **paid** keyword volumes |
+
+**Host variants** (www/apex, http/https) are derived from `site` for real domains only, not for `localhost` or IP
+addresses. When you test a staging copy on localhost, list the variants yourself in `crawl.hostVariants`
+(http/https URLs).
 
 The plugin also sets `SEO_AGENT_CONFIG` to `<project>/seo-agent.config.json`; the MCP server uses that file when it
 exists.
@@ -239,7 +254,7 @@ Blocking a training token doesn't remove you from that vendor's search features,
 | Chrome UX Report API | Real-user p75 metrics (28-day window) | API key | Pages and origins with too little traffic have no data | [CrUX API](https://developer.chrome.com/docs/crux/api) |
 | Bing Webmaster API | Query stats | API key (Settings › API Access) | See Bing docs | [getting access](https://learn.microsoft.com/en-us/bingwebmaster/getting-access) |
 | IndexNow | Notify search engines of changed URLs | Key file hosted on your site | Up to 10,000 URLs per request | [documentation](https://www.indexnow.org/documentation) |
-| Wikimedia pageviews | Topic-interest hints per language wiki | none (identify with a User-Agent that includes contact info) | One request at a time | [page views API](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html) |
+| Wikimedia pageviews | Topic-interest hints per language wiki | none. Wikimedia asks for a User-Agent with contact info; the default UA has only the repo URL, so set `--user-agent` / `SEO_AGENT_USER_AGENT` with your contact details | One request at a time | [page views API](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html) |
 | Local embedding model | Query clustering and page matching | none | ~118 MB download once; runs on your machine | [model card](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) |
 | DataForSEO / Semrush (optional, **paid**) | Search volume | Your account | Billed per request by the provider | [DataForSEO](https://docs.dataforseo.com/v3/keywords_data/google_ads/search_volume/live/), [Semrush](https://developer.semrush.com/api/v3/analytics/keyword-reports/) |
 

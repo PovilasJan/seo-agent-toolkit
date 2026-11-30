@@ -12,6 +12,7 @@ import type { FindingCategory, GscDimension, GscFilter, Severity, TemplateDef } 
 import { formatResult, type OutputFormat } from './format.js';
 import * as ops from './ops.js';
 import { loadCrawl } from './store.js';
+import { extrasDir } from '../core/optional.js';
 import { planSetup, runSetup, type StepRunner } from './setup.js';
 
 /** Exit codes: 0 ok, 1 regressions / --fail-on threshold hit, 2 usage or config error, 3 runtime error, 4 not implemented. */
@@ -415,7 +416,13 @@ ${url}
     .action(async (opts, cmd: Command) => {
       const o = g(cmd);
       const queries = ops.parseQueryList(await ops.readTextInput(opts.queries, io.readStdin), opts.lang);
-      const c = await config(o);
+      // A site is only needed to crawl when no crawl is saved (#7): otherwise use the saved crawl's site.
+      const c = await config(o).catch(async (e: unknown) => {
+        if (!(isSeoError(e) && e.code === 'CONFIG_MISSING')) throw e;
+        const saved = await loadCrawl(await dataDir(o), opts.crawl).catch(() => undefined);
+        if (!saved) throw e;
+        return config({ ...o, site: saved.crawl.site });
+      });
       log(o, 'First run downloads the embedding model (~118 MB) into the model cache.');
       const r = await ops.doKeywordMap(c, {
         queries,
@@ -481,20 +488,24 @@ ${url}
     });
 
   // setup ---------------------------------------------------------------------
-  withGlobals(program.command('setup').description('Install optional heavy extras into this package (prints the plan; runs it with --yes)'))
+  withGlobals(program.command('setup').description('Install optional heavy extras into the extras folder (SEO_AGENT_EXTRAS_DIR, default ~/.seo-agent-toolkit/extras; prints the plan; runs it with --yes)'))
     .option('--embeddings', '@huggingface/transformers for keyword clustering (model ~118 MB on first use)')
     .option('--playwright', 'playwright + Chromium for raw vs rendered diffs')
     .option('--yes', 'run the commands')
     .action(async (opts, cmd: Command) => {
       const o = g(cmd);
       if (!opts.embeddings && !opts.playwright) throw new SeoError('INVALID_INPUT', 'Choose what to install', { hint: 'seo-agent setup --embeddings and/or --playwright' });
-      const steps = await planSetup({ embeddings: opts.embeddings, playwright: opts.playwright });
+      const plan = await planSetup({ embeddings: opts.embeddings, playwright: opts.playwright }, extrasDir(io.env));
       if (!opts.yes) {
-        await show(o, { dryRun: true, steps: steps.map((s) => ({ description: s.description, command: `${s.cmd} ${s.args.join(' ')}`, cwd: s.cwd })) }, 'Setup plan (add --yes to run)');
+        await show(
+          o,
+          { dryRun: true, extrasDir: plan.extrasDir, steps: plan.steps.map((s) => ({ description: s.description, command: `${s.cmd} ${s.args.join(' ')}`, cwd: s.cwd })) },
+          'Setup plan (add --yes to run)',
+        );
         return;
       }
-      await runSetup(steps, io.setupRunner, (s) => log(o, s));
-      await show(o, { installed: steps.map((s) => `${s.cmd} ${s.args.join(' ')}`) }, 'Setup done');
+      // Reports only what resolves from the extras folder afterwards; a package that did not land is an error (exit 3).
+      await show(o, await runSetup(plan, io.setupRunner, (s) => log(o, s)), 'Setup done');
     });
 
   // mcp -----------------------------------------------------------------------
@@ -544,9 +555,18 @@ const isEntry = (() => {
   }
 })();
 
+/**
+ * Ends a CLI run. The mcp command keeps running on stdio. Everything else sets the exit code and lets the event loop
+ * drain: calling process.exit() while fetch/timer handles are still closing aborts on Windows with a libuv assertion
+ * and exit code 127 (#5). The unref'd timer is only a safety net for a handle that never closes; it does not keep the
+ * process alive by itself.
+ */
+export function finishCli(code: number, command: string | undefined, proc: Pick<NodeJS.Process, 'exit'> & { exitCode?: number | string | null } = process): void {
+  if (command === 'mcp') return;
+  proc.exitCode = code;
+  setTimeout(() => proc.exit(code), 30_000).unref();
+}
+
 if (isEntry) {
-  main(process.argv.slice(2)).then((code) => {
-    // The mcp command keeps running on stdio; everything else exits with its code.
-    if (process.argv[2] !== 'mcp') process.exit(code);
-  });
+  void main(process.argv.slice(2)).then((code) => finishCli(code, process.argv[2]));
 }

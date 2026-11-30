@@ -1,7 +1,8 @@
 // Owner: Stream A. Raw vs rendered diff.
-// Optional peer dependency: playwright (https://playwright.dev/docs/library). Imported lazily; OPTIONAL_DEP_MISSING when absent.
+// Optional peer dependency: playwright (https://playwright.dev/docs/library). Imported lazily from the package or the
+// extras folder (core/optional.ts); OPTIONAL_DEP_MISSING when absent.
 import type { PageData, RenderedDiff } from '../types.js';
-import { SeoError } from '../core/errors.js';
+import { importOptional } from '../core/optional.js';
 
 export interface Renderer {
   render: (url: string) => Promise<{ html: string; finalUrl: string }>;
@@ -29,19 +30,13 @@ interface PwModule {
   chromium: { launch: (opts?: { headless?: boolean }) => Promise<PwBrowser> };
 }
 
-export const PLAYWRIGHT_HINT = 'Install the optional renderer: npm i playwright && npx playwright install chromium (or: seo-agent setup --playwright)';
+export const PLAYWRIGHT_HINT = 'Install the optional renderer: seo-agent setup --playwright --yes (installs playwright and Chromium into the extras folder)';
 
 /** Resource types not needed for the DOM; blocked to keep rendering light on the target site. */
 const BLOCKED = new Set(['image', 'media', 'font']);
 
 export async function createRenderer(opts: { userAgent: string; timeoutMs: number }): Promise<Renderer> {
-  let pw: PwModule;
-  try {
-    const name = 'playwright';
-    pw = (await import(name)) as PwModule;
-  } catch (e) {
-    throw new SeoError('OPTIONAL_DEP_MISSING', 'playwright is not installed', { hint: PLAYWRIGHT_HINT, cause: e });
-  }
+  const pw = await importOptional<PwModule>('playwright', { missing: { message: 'playwright is not installed', hint: PLAYWRIGHT_HINT } });
   const browser = await pw.chromium.launch({ headless: true });
   const context = await browser.newContext({ userAgent: opts.userAgent });
   return {

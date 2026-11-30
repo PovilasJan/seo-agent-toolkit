@@ -63,3 +63,38 @@ describe('ruleCatalog', () => {
     expect(cat.find((r) => r.id === 'hreflang.missing-return')!.docs[0]).toContain('localized-versions');
   });
 });
+
+describe('md findings with different fixes under one rule (#6)', () => {
+  it('lists each finding under its own fix text, not under the first one', () => {
+    const base = report.findings[0]!;
+    const mk = (id: string, url: string, message: string, fix: string) => ({
+      ...base,
+      id,
+      ruleId: 'schema.required-missing',
+      severity: 'error' as const,
+      url,
+      message,
+      fix,
+      docs: [`https://example.org/${id}`],
+      evidence: [],
+      relatedUrls: undefined,
+      template: undefined,
+    });
+    const mixed = {
+      ...report,
+      findings: [
+        mk('a', `${ORIGIN}/biz`, 'LocalBusiness is missing required address', 'Add address to the LocalBusiness markup.'),
+        mk('b', `${ORIGIN}/p1`, 'Product is missing offers', 'Add offers to the Product markup.'),
+        mk('c', `${ORIGIN}/p2`, 'Product is missing offers', 'Add offers to the Product markup.'),
+      ],
+    };
+    const md = renderReport(mixed, 'md');
+    const section = md.slice(md.indexOf('### ERROR `schema.required-missing` (3)'), md.indexOf('## Not checked'));
+    expect(section).toContain('**Fix (1):** Add address to the LocalBusiness markup.');
+    expect(section).toContain('**Fix (2):** Add offers to the Product markup.');
+    const productFix = section.indexOf('Add offers to the Product markup.');
+    expect(section.indexOf('`/p1`')).toBeGreaterThan(productFix);
+    expect(section.indexOf('`/biz`')).toBeLessThan(productFix);
+    expect(section).toContain('https://example.org/b');
+  });
+});
