@@ -1,0 +1,63 @@
+{
+  "name": "seo-agent-toolkit",
+  "version": "0.1.0",
+  "description": "Open SEO toolkit for AI agents: polite crawler, site audit, Search Console / PageSpeed / CrUX connectors, keyword mapping. CLI + MCP server + Claude Code plugin.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PovilasJan/seo-agent-toolkit.git"
+  },
+  "keywords": [
+    "seo",
+    "mcp",
+    "claude-code",
+    "crawler",
+    "search-console",
+    "pagespeed",
+    "audit"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "seo-agent": "dist/cli/index.js",
+    "seo-agent-mcp": "dist/mcp/server.js"
+  },
+  "files": [
+    "dist",
+    ".claude-plugin",
+    ".mcp.json",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {},
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "cheerio": "^1.2.0",
+    "commander": "^15.1.0",
+    "google-auth-library": "^11.3.4",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "playwright": "^1.65.0"
+  },
+  "peerDependenciesMeta": {
+    "@huggingface/transformers": {
+      "optional": true
+    },
+    "playwright": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "seo-agent-toolkit",
+  "description": "Open SEO toolkit for AI agents (MIT).",
+  "owner": { "name": "PovilasJan", "url": "https://github.com/PovilasJan" },
+  "plugins": [
+    {
+      "name": "seo-agent-toolkit",
+      "description": "Polite crawler, site audit, Google/Bing data connectors and keyword mapping for Claude Code.",
+      "source": { "source": "url", "url": "https://github.com/PovilasJan/seo-agent-toolkit.git", "ref": "release" },
+      "category": "seo"
+    }
+  ]
+}

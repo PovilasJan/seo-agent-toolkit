@@ -1,0 +1,11 @@
+{
+  "name": "seo-agent-toolkit",
+  "displayName": "SEO Agent Toolkit",
+  "version": "0.1.0",
+  "description": "Polite site crawler, technical SEO audit, Search Console / PageSpeed / CrUX / Bing data and keyword mapping, as MCP tools and skills.",
+  "author": { "name": "PovilasJan", "url": "https://github.com/PovilasJan" },
+  "homepage": "https://github.com/PovilasJan/seo-agent-toolkit",
+  "repository": "https://github.com/PovilasJan/seo-agent-toolkit",
+  "license": "MIT",
+  "keywords": ["seo", "audit", "search-console", "pagespeed", "crawler", "mcp"]
+}

@@ -1,0 +1,71 @@
+// Owner: Stream B.
+// Optional peer dependency @huggingface/transformers, imported lazily (package or extras folder, see core/optional.ts). Missing -> OPTIONAL_DEP_MISSING with an install hint.
+// API used (published types of @huggingface/transformers@4.3.2):
+// - `env.cacheDir` (file-system cache dir), `env.allowRemoteModels` (types/env.d.ts);
+// - `pipeline('feature-extraction', model, { dtype })`, call with `{ pooling: 'mean', normalize: true }` -> Tensor
+//   with `dims` and `data` (types/pipelines/feature-extraction.d.ts, types/utils/tensor.d.ts);
+// - dtype 'q8' = 8-bit quantized weights (https://huggingface.co/docs/transformers.js/en/index).
+// Default model Xenova/paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0, 384 dims, lists lt and nl). First use
+// downloads about 118 MB (onnx/model_quantized.onnx) into the cache dir.
+import { join } from 'node:path';
+import { SeoError } from '../core/errors.js';
+import { importOptional } from '../core/optional.js';
+import { l2normalise } from './vectors.js';
+const PACKAGE = '@huggingface/transformers';
+export function modelCacheDir(config) {
+    return config.keywords.modelCacheDir ?? join(config.dataDir, 'models');
+}
+/** E5 models expect "query: " / "passage: " prefixes (model card); we embed short texts as queries. */
+const prefixFor = (model) => (/(^|\/)(multilingual-)?e5-/i.test(model) ? 'query: ' : '');
+async function importTransformers(opts) {
+    if (opts?.importModule)
+        return opts.importModule();
+    // Bare import first, then the extras folder that `seo-agent setup --embeddings` installs into (core/optional.ts).
+    return importOptional(PACKAGE, {
+        missing: { message: `${PACKAGE} is not installed (needed for keyword clustering)`, hint: 'Run: seo-agent setup --embeddings --yes' },
+    });
+}
+/** transformers.js feature-extraction pipeline, pooling 'mean', normalize true; models cached in keywords.modelCacheDir. */
+export async function createEmbedder(config, opts) {
+    const lib = await importTransformers(opts);
+    const model = config.keywords.model;
+    lib.env.cacheDir = modelCacheDir(config);
+    lib.env.allowRemoteModels = opts?.allowRemoteModels ?? true;
+    let extractor;
+    try {
+        extractor = await lib.pipeline('feature-extraction', model, { dtype: opts?.dtype ?? 'q8' });
+    }
+    catch (e) {
+        throw new SeoError('NETWORK', `Could not load embedding model ${model}: ${String(e?.message ?? e).slice(0, 300)}`, {
+            hint: `The first run downloads the model (about 118 MB for the default) into ${modelCacheDir(config)}. Check the network, or set SEO_AGENT_MODEL_DIR to a folder with the model files.`,
+            cause: e,
+        });
+    }
+    const prefix = prefixFor(model);
+    const batchSize = Math.max(1, opts?.batchSize ?? 32);
+    let dims = 0;
+    const embedder = {
+        id: model,
+        // 384 for the default model; updated from the first output.
+        dimensions: 384,
+        embed: async (texts) => {
+            const out = [];
+            for (let i = 0; i < texts.length; i += batchSize) {
+                const batch = texts.slice(i, i + batchSize).map((t) => prefix + t.normalize('NFC'));
+                const t = await extractor(batch, { pooling: 'mean', normalize: true });
+                const [rows, width] = t.dims.length === 2 ? t.dims : [1, t.dims[t.dims.length - 1] ?? 0];
+                if (rows !== batch.length || !width)
+                    throw new SeoError('CONFIG_INVALID', `Unexpected embedding shape (is keywords.model a feature-extraction model?) [${t.dims.join(', ')}]`);
+                dims = width;
+                for (let r = 0; r < rows; r++) {
+                    out.push(l2normalise(Float32Array.from(Array.prototype.slice.call(t.data, r * width, (r + 1) * width))));
+                }
+            }
+            if (dims)
+                embedder.dimensions = dims;
+            return out;
+        },
+    };
+    return embedder;
+}
+//# sourceMappingURL=embedder.js.map
